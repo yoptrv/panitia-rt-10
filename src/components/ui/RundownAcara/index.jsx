@@ -1,4 +1,3 @@
-// src/components/ui/RundownAcara.jsx
 import React from "react";
 
 export default function RundownAcara() {
@@ -84,45 +83,54 @@ export default function RundownAcara() {
   ];
 
   return (
-    <div className="bg-blue-100 p-6 md:p-8 rounded-2xl shadow-lg">
-      <header className="mb-6 flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight">
+    <div className="bg-blue-100 p-4 sm:p-6 md:p-8 rounded-2xl shadow-lg">
+      {/* Header */}
+      <header className="mb-4 sm:mb-6 flex items-start sm:items-center justify-between gap-3 flex-wrap">
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight">
             Rundown Acara
           </h2>
-          <p className="text-sm text-blue-800/80">
+          <p className="text-xs sm:text-sm text-blue-800/80">
             RT 10 Independence Day — fun, fair, full send.
           </p>
         </div>
-        <span className="hidden sm:inline-block text-xs bg-blue-600 text-white px-3 py-1 rounded-full">
-          Karang Taruna Rt 10
+        <span className="hidden sm:inline-block text-[11px] sm:text-xs bg-blue-600 text-white px-3 py-1 rounded-full whitespace-nowrap">
+          Karang Taruna RT 10
         </span>
       </header>
 
       {/* Timeline */}
-      <ol className="relative border-s-2 border-blue-300/60 pl-4 md:pl-6">
+      <ol className="relative border-s-2 border-blue-300/60 ps-3 sm:ps-5 md:ps-6">
         {items.map((item, idx) => (
-          <li key={idx} className="mb-5 ms-2">
+          <li key={idx} className="mb-4 sm:mb-5 ms-1 relative">
             {/* Dot */}
-            <span className="absolute -start-[9px] mt-1.5 h-4 w-4 rounded-full bg-white ring-4 ring-blue-200 flex items-center justify-center">
-              <span className="h-2 w-2 rounded-full bg-blue-600" />
+            <span
+              className="absolute -start-[9px] sm:-start-[10px] mt-1.5 h-3.5 w-3.5 sm:h-4 sm:w-4 rounded-full bg-white ring-4 ring-blue-200 flex items-center justify-center"
+              aria-hidden
+            >
+              <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-blue-600" />
             </span>
 
-            <div className="flex flex-col md:flex-row md:items-center md:gap-4">
+            {/* Row */}
+            <div className="flex flex-col md:flex-row md:items-center md:gap-4 min-w-0">
               {/* Time pill */}
-              <span className="inline-flex items-center gap-2 text-xs font-semibold bg-white text-blue-900 border border-blue-200 px-3 py-1 rounded-full shadow-sm mb-2 md:mb-0">
-                 {item.time}
+              <span className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-semibold bg-white text-blue-900 border border-blue-200 px-2.5 sm:px-3 py-1 rounded-full shadow-sm mb-2 md:mb-0 w-max">
+                {item.time}
               </span>
 
               {/* Card */}
-              <div className="w-full bg-white border border-blue-200 rounded-xl p-4 shadow-sm hover:shadow-md transition-shadow">
-                <div className="flex items-start gap-3">
-                  <div className="text-xl md:text-2xl">{item.icon}</div>
-                  <div>
-                    <h3 className="font-bold text-blue-900 leading-tight">
+              <div className="w-full bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm hover:shadow-md transition-shadow">
+                <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+                  <div className="text-lg sm:text-xl md:text-2xl shrink-0">
+                    {item.icon}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-blue-900 leading-tight text-sm sm:text-base truncate">
                       {item.title}
                     </h3>
-                    <p className="text-sm text-blue-800/80">{item.desc}</p>
+                    <p className="text-[12px] sm:text-sm text-blue-800/80 break-words">
+                      {item.desc}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -132,7 +140,7 @@ export default function RundownAcara() {
       </ol>
 
       {/* Footer note */}
-      <div className="mt-6 text-xs text-blue-900/70">
+      <div className="mt-5 sm:mt-6 text-[11px] sm:text-xs text-blue-900/70">
         *Waktu fleksibel ±10 menit. Keep vibes positive, no drama, all fun. ✌️
       </div>
     </div>

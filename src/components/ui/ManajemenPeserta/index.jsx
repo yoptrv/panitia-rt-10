@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { db } from "@/lib/firebase/init";
 import {
   collection,
@@ -8,126 +8,293 @@ import {
   onSnapshot,
 } from "firebase/firestore";
 import { FaTrashAlt } from "react-icons/fa";
+import ConfirmModal from "@/components/common/ConfirmModal";
+
+/* ===== Hook debounce value (lebih enak buat search) ===== */
+function useDebouncedValue(value, delay = 400) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(t);
+  }, [value, delay]);
+  return debounced;
+}
 
 export default function ManajemenPeserta() {
   const [peserta, setPeserta] = useState([]);
   const [form, setForm] = useState({ nama: "", umur: "", kelas: "" });
+  const [openConfirm, setOpenConfirm] = useState(false);
+  const [targetId, setTargetId] = useState(null);
+
+  // 🔎 state search + debounce
+  const [keyword, setKeyword] = useState("");
+  const debouncedKeyword = useDebouncedValue(keyword, 400);
 
   useEffect(() => {
     const unsub = onSnapshot(collection(db, "peserta"), (snapshot) => {
-      setPeserta(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+      setPeserta(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
     });
     return () => unsub();
   }, []);
 
-  const handleSubmit = async (e) => {
+  const onSubmit = async (e) => {
     e.preventDefault();
-    if (!form.nama || !form.umur || !form.kelas) return;
+    if (!form.nama || !form.umur || form.kelas === "") return;
+
     await addDoc(collection(db, "peserta"), {
-      nama: form.nama,
+      nama: form.nama.trim(),
       umur: Number(form.umur),
-      kelas: form.kelas,
+      kelas: Number(form.kelas),
       hadir: false,
     });
+
     setForm({ nama: "", umur: "", kelas: "" });
   };
 
-  const handleDelete = async (id) => {
-    await deleteDoc(doc(db, "peserta", id));
+  const askDelete = (id) => {
+    setTargetId(id);
+    setOpenConfirm(true);
   };
 
-  // 🔹 Pisahkan berdasarkan kelas
-  const kelas0 = peserta.filter((p) => String(p.kelas) === "0");
-  const kelas1to5 = peserta.filter(
-    (p) => Number(p.kelas) >= 1 && Number(p.kelas) <= 5
-  );
-  const kelas7to9 = peserta.filter(
-    (p) => Number(p.kelas) >= 7 && Number(p.kelas) <= 9
-  );
+  const doDelete = async () => {
+    if (!targetId) return;
+    await deleteDoc(doc(db, "peserta", targetId));
+    setOpenConfirm(false);
+    setTargetId(null);
+  };
 
-  // 🔹 Template render tabel
-  const renderTable = (data, title) => (
-    <div className="mb-8">
-      <h3 className="text-xl font-semibold mb-2">{title}</h3>
-      <table className="w-full border table-fixed bg-white rounded-lg overflow-hidden">
-        <thead>
-          <tr className="bg-gray-200">
-            <th className="w-1/4 px-4 py-2 text-left">Nama</th>
-            <th className="w-1/6 px-4 py-2 text-left">Umur</th>
-            <th className="w-1/4 px-4 py-2 text-left">Kelas</th>
-            <th className="w-1/4 px-4 py-2 text-left">Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((p) => (
-            <tr key={p.id} className="border-t">
-              <td className="px-4 py-2">{p.nama}</td>
-              <td className="px-4 py-2">{p.umur}</td>
-              <td className="px-4 py-2">{p.kelas}</td>
-              <td className="px-4 py-2">
-                <button
-                  onClick={() => handleDelete(p.id)}
-                  className="bg-red-500 hover:bg-red-600 text-white p-2 rounded"
-                  title="Hapus"
-                >
-                  <FaTrashAlt />
-                </button>
-              </td>
-            </tr>
-          ))}
-          {data.length === 0 && (
-            <tr>
-              <td colSpan="4" className="px-4 py-2 text-center text-gray-500">
-                Tidak ada peserta
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+  // ====== FILTER by nama (debounced) ======
+  const filteredPeserta = useMemo(() => {
+    const q = debouncedKeyword.trim().toLowerCase();
+    if (!q) return peserta;
+    return peserta.filter((p) => (p.nama || "").toLowerCase().includes(q));
+  }, [peserta, debouncedKeyword]);
+
+  // ====== GROUPING (pakai data yg sudah difilter) ======
+  const kelas0 = useMemo(
+    () => filteredPeserta.filter((p) => Number(p.kelas) === 0),
+    [filteredPeserta]
+  );
+  const kelas1to5 = useMemo(
+    () =>
+      filteredPeserta.filter((p) => {
+        const k = Number(p.kelas);
+        return k >= 1 && k <= 5;
+      }),
+    [filteredPeserta]
+  );
+  const kelas7to9 = useMemo(
+    () =>
+      filteredPeserta.filter((p) => {
+        const k = Number(p.kelas);
+        return k >= 7 && k <= 9;
+      }),
+    [filteredPeserta]
   );
 
   return (
-    <div className="bg-blue-100 p-6 rounded-lg shadow-lg">
-      <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight mb-4">
+    <div className="bg-blue-100 p-3 sm:p-6 rounded-2xl shadow-lg max-w-screen-lg mx-auto w-full overflow-x-hidden pb-[calc(env(safe-area-inset-bottom)+8px)]">
+      <h2 className="text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight mb-3">
         Manajemen Peserta
       </h2>
 
-      {/* Form Tambah Peserta */}
-      <form onSubmit={handleSubmit} className="mb-6 flex flex-wrap gap-2">
+      {/* 🔎 Search bar */}
+      <div className="mb-3 sm:mb-4">
+        <div className="flex items-center gap-2">
+          <input
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            placeholder="Cari nama peserta…"
+            className="w-full border border-blue-200 bg-white px-3 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+            aria-label="Cari nama peserta"
+          />
+        </div>
+        <div className="mt-1 text-[11px] sm:text-xs text-blue-900/70">
+          {debouncedKeyword
+            ? `Hasil untuk “${debouncedKeyword}” — ${filteredPeserta.length} peserta`
+            : `Total peserta: ${peserta.length}`}
+        </div>
+      </div>
+
+      {/* FORM: stack di HP, inline di sm+ */}
+      <form
+        onSubmit={onSubmit}
+        className="mb-5 sm:mb-6 grid grid-cols-1 sm:grid-cols-5 gap-2 sm:gap-3"
+      >
         <input
-          type="text"
+          className="border border-blue-200 bg-white p-2.5 rounded-xl text-sm sm:col-span-2"
           placeholder="Nama"
           value={form.nama}
           onChange={(e) => setForm({ ...form, nama: e.target.value })}
-          className="border p-2 rounded flex-1 min-w-[150px]"
+          aria-label="Nama"
         />
         <input
+          className="border border-blue-200 bg-white p-2.5 rounded-xl text-sm"
           type="number"
+          inputMode="numeric"
+          min={0}
           placeholder="Umur"
           value={form.umur}
           onChange={(e) => setForm({ ...form, umur: e.target.value })}
-          className="border p-2 rounded w-20"
+          aria-label="Umur"
         />
         <input
-          type="text"
+          className="border border-blue-200 bg-white p-2.5 rounded-xl text-sm"
+          type="number"
+          inputMode="numeric"
+          min={0}
           placeholder="Kelas"
           value={form.kelas}
           onChange={(e) => setForm({ ...form, kelas: e.target.value })}
-          className="border p-2 rounded w-24"
+          aria-label="Kelas"
         />
         <button
+          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold w-full active:scale-[0.99]"
           type="submit"
-          className="bg-blue-500 text-white px-4 py-2 rounded"
         >
           Tambah
         </button>
       </form>
 
-      {/* List Peserta berdasarkan kelompok kelas */}
-      {renderTable(kelas0, "Kelas 0")}
-      {renderTable(kelas1to5, "Kelas 1 - 5")}
-      {renderTable(kelas7to9, "Kelas 7 - 9")}
+      <Section title="Kelas 0">
+        <ResponsiveList data={kelas0} askDelete={askDelete} tableId="tbl-k0" />
+      </Section>
+
+      <Section title="Kelas 1 - 5">
+        <ResponsiveList
+          data={kelas1to5}
+          askDelete={askDelete}
+          tableId="tbl-k1-5"
+        />
+      </Section>
+
+      <Section title="Kelas 7 - 9">
+        <ResponsiveList
+          data={kelas7to9}
+          askDelete={askDelete}
+          tableId="tbl-k7-9"
+        />
+      </Section>
+
+      {/* Modal reusable */}
+      <ConfirmModal
+        open={openConfirm}
+        title="Hapus Peserta"
+        description="Data peserta akan dihapus permanen. Lanjutkan?"
+        confirmText="Ya, hapus"
+        cancelText="Batal"
+        danger
+        onConfirm={doDelete}
+        onClose={() => setOpenConfirm(false)}
+      />
+    </div>
+  );
+}
+
+/* ===== Subcomponents ===== */
+function Section({ title, children }) {
+  return (
+    <div className="mb-5 sm:mb-6">
+      <h3 className="text-base sm:text-xl font-semibold mb-2 sm:mb-3">
+        {title}
+      </h3>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Mobile: kartu list
+ * >=sm: tabel sticky header + horizontal scroll
+ */
+function ResponsiveList({ data, askDelete, tableId }) {
+  return (
+    <>
+      {/* MOBILE CARDS */}
+      <div className="sm:hidden space-y-2">
+        {data.length === 0 ? (
+          <Empty />
+        ) : (
+          data.map((p) => (
+            <div
+              key={p.id}
+              className="rounded-xl border border-blue-200 bg-white p-3 flex items-start justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <div className="font-semibold text-sm truncate">{p.nama}</div>
+                <div className="text-xs text-blue-900/70">
+                  Umur {p.umur ?? "-"} • Kelas {p.kelas ?? "-"}
+                </div>
+              </div>
+              <button
+                onClick={() => askDelete(p.id)}
+                className="inline-flex items-center gap-2 bg-red-500 hover:bg-red-600 text-white px-3 py-2 rounded-lg text-xs active:scale-[0.98]"
+                title="Hapus"
+                aria-label={`Hapus ${p.nama ?? "peserta"}`}
+              >
+                <FaTrashAlt />
+                <span className="hidden xs:inline">Hapus</span>
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* TABLE >= SM */}
+      <div
+        className="hidden sm:block overflow-x-auto rounded-xl border border-blue-200 bg-white [-webkit-overflow-scrolling:touch]"
+        role="region"
+        aria-labelledby={tableId}
+      >
+        <table className="min-w-[580px] w-full table-fixed">
+          <thead className="sticky top-0 z-10">
+            <tr className="bg-gray-100 text-sm">
+              <th id={tableId} className="w-1/3 px-4 py-2 text-left">
+                Nama
+              </th>
+              <th className="w-1/6 px-4 py-2 text-left">Umur</th>
+              <th className="w-1/6 px-4 py-2 text-left">Kelas</th>
+              <th className="w-1/6 px-4 py-2 text-left">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="text-sm">
+            {data.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="px-4 py-4 text-center text-gray-500">
+                  Tidak ada peserta
+                </td>
+              </tr>
+            ) : (
+              data.map((p) => (
+                <tr key={p.id} className="border-t">
+                  <td className="px-4 py-2 break-words">{p.nama}</td>
+                  <td className="px-4 py-2">{p.umur}</td>
+                  <td className="px-4 py-2">{p.kelas}</td>
+                  <td className="px-4 py-2">
+                    <button
+                      onClick={() => askDelete(p.id)}
+                      className="inline-flex items-center gap-2 bg-red-500 hover:bg-red-600 text-white px-3 py-2 rounded-lg text-xs"
+                      title="Hapus"
+                      aria-label={`Hapus ${p.nama ?? "peserta"}`}
+                    >
+                      <FaTrashAlt />
+                      Hapus
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function Empty() {
+  return (
+    <div className="text-xs text-blue-900/60 border border-dashed border-blue-200 rounded-xl p-4 text-center bg-white">
+      Tidak ada peserta
     </div>
   );
 }

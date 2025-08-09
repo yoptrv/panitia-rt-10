@@ -12,7 +12,12 @@ import {
   query,
   orderBy,
 } from "firebase/firestore";
+import ConfirmModal from "@/components/common/ConfirmModal";
+import { FaTrashAlt } from "react-icons/fa";
 
+const MAX_ACTIVE = 6;
+
+// --- helpers ---
 function shuffle(arr) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -21,15 +26,23 @@ function shuffle(arr) {
   }
   return a;
 }
-function pairIntoMatches(ids) {
-  const copy = [...ids];
-  const byes = [];
-  if (copy.length % 2 === 1) byes.push(copy.pop());
-  const matches = [];
-  for (let i = 0; i < copy.length; i += 2) {
-    matches.push({ aId: copy[i], bId: copy[i + 1], winnerId: null });
+
+// Hindari BYE beruntun kalau bisa (BYE cuma ngelolosin 1 ronde)
+function pairIntoMatchesAvoidConsecutive(ids, avoidIds = []) {
+  const arr = [...ids];
+  let bye = null;
+
+  if (arr.length % 2 === 1) {
+    let byeIndex = arr.findIndex((id) => !avoidIds.includes(id));
+    if (byeIndex === -1) byeIndex = arr.length - 1; // kepepet
+    bye = arr.splice(byeIndex, 1)[0];
   }
-  return { matches, byes };
+
+  const matches = [];
+  for (let i = 0; i < arr.length; i += 2) {
+    matches.push({ aId: arr[i], bId: arr[i + 1], winnerId: null });
+  }
+  return { matches, byes: bye ? [bye] : [] };
 }
 
 export default function BracketLomba() {
@@ -41,7 +54,11 @@ export default function BracketLomba() {
   const [selectedPeserta, setSelectedPeserta] = useState({});
   const [saving, setSaving] = useState(false);
 
-  // Peserta hadir (ambil dari koleksi "peserta" yang hadir == true)
+  // modal hapus
+  const [openConfirm, setOpenConfirm] = useState(false);
+  const [target, setTarget] = useState(null); // { id, nama }
+
+  // Peserta hadir
   useEffect(() => {
     const unsub = onSnapshot(collection(db, "peserta"), (snap) => {
       const rows = snap.docs
@@ -52,10 +69,10 @@ export default function BracketLomba() {
     return () => unsub();
   }, []);
 
-  // Lomba terbaru dulu
+  // Lomba (terbaru dulu)
   useEffect(() => {
-    const q = query(collection(db, "lomba"), orderBy("createdAt", "desc"));
-    const unsub = onSnapshot(q, (snap) => {
+    const qRef = query(collection(db, "lomba"), orderBy("createdAt", "desc"));
+    const unsub = onSnapshot(qRef, (snap) => {
       const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       setLombaList(rows);
       if (!activeId && rows.length) setActiveId(rows[0].id);
@@ -82,6 +99,20 @@ export default function BracketLomba() {
     [lombaList]
   );
 
+  // ===== modal hapus (pakai state target) =====
+  const askDelete = (rowData) => {
+    setTarget({ id: rowData.id, nama: rowData.nama || "Tanpa nama" });
+    setOpenConfirm(true);
+  };
+  const doDelete = async () => {
+    if (!target?.id) return;
+    await deleteDoc(doc(db, "lomba", target.id));
+    if (activeId === target.id) setActiveId(null);
+    setOpenConfirm(false);
+    setTarget(null);
+  };
+
+  // ===== pilih peserta =====
   const toggleSelect = (id) =>
     setSelectedPeserta((s) => ({ ...s, [id]: !s[id] }));
   const selectedIds = useMemo(
@@ -89,10 +120,14 @@ export default function BracketLomba() {
     [selectedPeserta]
   );
 
+  // ===== actions =====
   async function createLomba() {
     if (!namaLomba.trim()) return alert("Isi nama lomba dulu.");
-    if (activeCount >= 5)
-      return alert("Maks 6 lomba aktif. Selesaikan dulu yang lain.");
+    if (activeCount >= MAX_ACTIVE)
+      return alert(
+        `Maksimal ${MAX_ACTIVE} lomba aktif. Selesaikan dulu yang lain.`
+      );
+
     try {
       setSaving(true);
       const ref = await addDoc(collection(db, "lomba"), {
@@ -100,8 +135,9 @@ export default function BracketLomba() {
         createdAt: serverTimestamp(),
         status: "draft",
         pesertaIds: [],
-        rounds: [], // <- array of objects {matches: []}
+        rounds: [], // [{ matches: [] }]
         currentRound: 0,
+        byes: [], // penerima BYE ronde berjalan
       });
       setNamaLomba("");
       setActiveId(ref.id);
@@ -116,14 +152,15 @@ export default function BracketLomba() {
     if (!active) return;
     if (selectedIds.length < 2)
       return alert("Minimal 2 peserta untuk bracket.");
+
     try {
       setSaving(true);
-      const shuffled = shuffle(selectedIds);
-      const { matches, byes } = pairIntoMatches(shuffled);
+      const shuffled = shuffle(selectedIds); // Round 1 diacak
+      const { matches, byes } = pairIntoMatchesAvoidConsecutive(shuffled, []);
       await updateDoc(doc(db, "lomba", active.id), {
         pesertaIds: selectedIds,
-        rounds: [{ matches }], // ✅ anti nested arrays
-        byes, // simpan bye (peserta auto lolos)
+        rounds: [{ matches }], // anti nested array
+        byes, // BYE ronde 1 (dipakai sekali saat advance)
         status: "ongoing",
         currentRound: 0,
       });
@@ -142,6 +179,7 @@ export default function BracketLomba() {
       ? JSON.parse(JSON.stringify(active.rounds))
       : [];
     if (!rounds[r]?.matches) return;
+
     rounds[r].matches[matchIndex].winnerId = winnerId;
     try {
       await updateDoc(doc(db, "lomba", active.id), { rounds });
@@ -154,38 +192,39 @@ export default function BracketLomba() {
     if (!active) return;
     const r = active.currentRound || 0;
     const curr = active.rounds?.[r]?.matches || [];
-    if (!curr.every((m) => m.winnerId))
-      return alert("Masih ada match tanpa pemenang.");
 
-    let pool = curr.map((m) => m.winnerId);
-    if (r === 0 && Array.isArray(active.byes) && active.byes.length) {
-      pool = [...pool, ...active.byes];
+    if (!curr.every((m) => m.winnerId)) {
+      return alert("Masih ada match tanpa pemenang.");
     }
+
+    // pemenang ronde ini + BYE ronde ini (BYE efek 1 ronde doang)
+    const winners = curr.map((m) => m.winnerId);
+    const pool = [...winners, ...(active.byes || [])];
+
     if (pool.length === 1) {
-      await updateDoc(doc(db, "lomba", active.id), { status: "finished" });
+      await updateDoc(doc(db, "lomba", active.id), {
+        status: "finished",
+        byes: [],
+      });
       return;
     }
-    const { matches, byes } = pairIntoMatches(pool);
+
+    // ronde berikutnya: hindari BYE beruntun kalau bisa
+    const { matches, byes } = pairIntoMatchesAvoidConsecutive(
+      pool,
+      active.byes || []
+    );
     const rounds = JSON.parse(JSON.stringify(active.rounds || []));
     rounds.push({ matches });
+
     await updateDoc(doc(db, "lomba", active.id), {
       rounds,
       currentRound: r + 1,
-      byes,
+      byes, // simpan BYE ronde berikutnya (dipakai sekali lagi)
     });
   }
 
-  async function removeLomba(id) {
-    if (!confirm("Hapus lomba ini?")) return;
-    try {
-      await deleteDoc(doc(db, "lomba", id));
-      if (activeId === id) setActiveId(null);
-    } catch (e) {
-      alert("Gagal hapus: " + e.message);
-    }
-  }
-
-  // ============= UI =============
+  // ===== UI =====
   return (
     <div className="bg-blue-100 p-4 sm:p-6 rounded-2xl shadow-lg">
       {/* Header */}
@@ -193,8 +232,8 @@ export default function BracketLomba() {
         <div>
           <h2 className="text-2xl sm:text-3xl font-extrabold">Bracket Lomba</h2>
           <p className="text-xs sm:text-sm text-blue-900/70">
-            Buat maks 5 lomba, pilih peserta hadir, generate bracket, tentukan
-            pemenang per ronde.
+            Buat maks {MAX_ACTIVE} lomba, pilih peserta hadir, generate bracket,
+            tentukan pemenang tiap round.
           </p>
         </div>
         <span className="self-start sm:self-auto text-[10px] sm:text-xs bg-blue-600 text-white px-2 py-1 sm:px-3 sm:py-1 rounded-full">
@@ -202,7 +241,7 @@ export default function BracketLomba() {
         </span>
       </header>
 
-      {/* Buat Lomba (responsive form) */}
+      {/* Buat Lomba */}
       <div className="bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm mb-4 sm:mb-6">
         <div className="flex flex-col sm:flex-row gap-2">
           <input
@@ -223,11 +262,11 @@ export default function BracketLomba() {
           </button>
         </div>
         <div className="text-xs text-blue-900/70 mt-2">
-          Lomba aktif: <b>{activeCount}</b> / 6
+          Lomba aktif: <b>{activeCount}</b> / {MAX_ACTIVE}
         </div>
       </div>
 
-      {/* List Lomba (chip, horizontal wrap on mobile) */}
+      {/* List Lomba */}
       <div className="bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm mb-4 sm:mb-6">
         <div className="flex flex-wrap gap-2">
           {lombaList.map((l) => (
@@ -261,12 +300,29 @@ export default function BracketLomba() {
             <span className="text-sm text-blue-900/80">
               Aktif: <b>{active.nama}</b> — Status: <b>{active.status}</b>
             </span>
+
+            {/* Tombol hapus lomba aktif -> pakai active (BUKAN row) */}
             <button
-              onClick={() => removeLomba(active.id)}
-              className="sm:ml-auto text-red-600 hover:underline text-sm self-start"
+              onClick={() => askDelete(active)}
+              className="sm:ml-auto bg-red-500 hover:bg-red-600 text-white p-2 rounded inline-flex items-center gap-2"
+              title="Hapus lomba"
             >
-              Hapus lomba
+              <FaTrashAlt /> <span className="text-sm">Hapus Lomba</span>
             </button>
+
+            {/* Modal konfirmasi */}
+            <ConfirmModal
+              open={openConfirm}
+              title="Hapus Lomba"
+              description={`Data bracket dan peserta di lomba "${
+                target?.nama || ""
+              }" akan dihapus permanen. Lanjutkan?`}
+              confirmText="Ya, hapus"
+              cancelText="Batal"
+              danger
+              onConfirm={doDelete}
+              onClose={() => setOpenConfirm(false)}
+            />
           </div>
         )}
       </div>
@@ -316,12 +372,21 @@ export default function BracketLomba() {
         </div>
       )}
 
-      {/* Bracket Viewer (horizontal scroll on mobile) */}
+      {/* Bracket Viewer */}
       {active && active.status !== "draft" && (
         <div className="bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm">
           <h3 className="font-bold mb-3 text-base sm:text-lg">
             {active.nama} — Bracket
           </h3>
+
+          {Array.isArray(active.byes) && active.byes.length > 0 && (
+            <div className="text-xs text-blue-900/70 mb-2">
+              Auto-lolos (BYE):{" "}
+              {active.byes
+                .map((id) => pesertaMap.get(id)?.nama || id)
+                .join(", ")}
+            </div>
+          )}
 
           {active.rounds?.length ? (
             <div className="overflow-x-auto">
@@ -421,6 +486,20 @@ export default function BracketLomba() {
           )}
         </div>
       )}
+
+      {/* Modal hapus (reusable) */}
+      <ConfirmModal
+        open={openConfirm}
+        title="Hapus Lomba"
+        description={`Yakin hapus lomba "${
+          target?.nama || ""
+        }"? Aksi ini tidak bisa dibatalkan.`}
+        confirmText="Ya, hapus"
+        cancelText="Batal"
+        danger
+        onConfirm={doDelete}
+        onClose={() => setOpenConfirm(false)}
+      />
     </div>
   );
 }

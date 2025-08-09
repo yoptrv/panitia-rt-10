@@ -1,18 +1,17 @@
-// src/components/ui/DashboardLayout.jsx
 import { useState } from "react";
 import Sidebar from "@/components/fragment/Sidebar";
+import Navbar from "@/components/fragment/Navbar";
+import DashboardContent from "@/components/ui/DashboardContent";
+import ManajemenPeserta from "@/components/ui/ManajemenPeserta";
+import RundownAcara from "@/components/ui/RundownAcara";
 import AbsenPeserta from "@/components/ui/AbsenPeserta";
 import BracketLomba from "@/components/ui/BracketLomba";
-import DashboardContent from "@/components/ui/DashboardContent";
-import EditProfileView from "@/components/ui/EditProfileView";
 import DaftarHadiah from "@/components/ui/DaftarHadiah";
-import RundownAcara from "@/components/ui/RundownAcara";
-import ManajemenPeserta from "@/components/ui/ManajemenPeserta";
-import Navbar from "@/components/fragment/Navbar"; 
-
+import EditProfileView from "@/components/ui/EditProfileView";
 
 export default function DashboardLayout() {
   const [activePage, setActivePage] = useState("dashboard");
+  const [openSidebar, setOpenSidebar] = useState(false);
 
   const renderContent = () => {
     switch (activePage) {
@@ -37,10 +36,21 @@ export default function DashboardLayout() {
 
   return (
     <div className="flex min-h-screen bg-gray-50">
-      <Sidebar onMenuClick={setActivePage} activeKey={activePage} />
+      <Sidebar
+        onMenuClick={(key) => {
+          setActivePage(key);
+          setOpenSidebar(false); // auto-tutup kalau di HP
+        }}
+        activeKey={activePage}
+        isOpen={openSidebar}
+        onClose={() => setOpenSidebar(false)}
+      />
+
       <div className="flex-1 flex flex-col">
-        <Navbar />
-        <main className="p-6 flex-1 overflow-auto">{renderContent()}</main>
+        <Navbar onToggleMenu={() => setOpenSidebar((s) => !s)} />
+        <main className="p-4 sm:p-6 flex-1 overflow-auto">
+          {renderContent()}
+        </main>
       </div>
     </div>
   );
