@@ -1,5 +1,5 @@
 import ProtectedRoute from "@/components/ProtectedRoute";
-import EditProfileView from "@/components/views/profile/Edit";
+import EditProfileView from "@/components/ui/EditProfileView";
 
 export default function EditProfilePage() {
   return (
