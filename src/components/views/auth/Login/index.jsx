@@ -44,13 +44,13 @@ export default function Login() {
           {/* brand */}
           <div className="flex flex-col items-center mb-6">
             <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-2xl overflow-hidden border border-blue-200 bg-white grid place-items-center">
+              <div className="h-12 w-12 rounded-2xl overflow-hidden  bg-blue-900 grid place-items-center">
                 <Image
-                  src="/logo.png"
+                  src="/katar.png"
                   alt="Logo RT 10"
                   width={48}
                   height={48}
-                  className="object-cover"
+                  className="object-cover brightness-0a invert"
                 />
               </div>
               <div className="text-center md:text-left">
@@ -66,7 +66,9 @@ export default function Login() {
 
           {/* card */}
           <div className="rounded-2xl border border-blue-100/70 bg-white/80 backdrop-blur-sm shadow-sm p-4 sm:p-6">
-            <h1 className="text-lg sm:text-xl font-bold mb-4 text-blue-900 text-start">Login</h1>
+            <h1 className="text-lg sm:text-xl font-bold mb-4 text-blue-900 text-start">
+              Login
+            </h1>
 
             {errMsg && (
               <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
