@@ -85,40 +85,40 @@ export default function BracketLomba() {
     () => lombaList.find((x) => x.id === activeId) || null,
     [lombaList, activeId]
   );
-const [kelasFilter, setKelasFilter] = useState("k0"); // "k0" | "k1-6" | "k7-9"
+  const [kelasFilter, setKelasFilter] = useState("k0"); // "k0" | "k1-6" | "k7-9"
 
-const filteredHadirList = useMemo(() => {
-  return hadirList.filter((p) => {
-    const k = Number(p.kelas);
-    if (kelasFilter === "k0") return k === 0;
-    if (kelasFilter === "k1-6") return k >= 1 && k <= 6;
-    if (kelasFilter === "k7-9") return k >= 7 && k <= 9;
-    return true;
-  });
-}, [hadirList, kelasFilter]);
-
-// (opsional) count per kategori buat badge
-const countK0 = useMemo(
-  () => hadirList.filter((p) => Number(p.kelas) === 0).length,
-  [hadirList]
-);
-
-const countK16 = useMemo(
-  () =>
-    hadirList.filter((p) => {
+  const filteredHadirList = useMemo(() => {
+    return hadirList.filter((p) => {
       const k = Number(p.kelas);
-      return k >= 1 && k <= 6;
-    }).length,
-  [hadirList]
-);
-const countK79 = useMemo(
-  () =>
-    hadirList.filter((p) => {
-      const k = Number(p.kelas);
-      return k >= 7 && k <= 9;
-    }).length,
-  [hadirList]
-);
+      if (kelasFilter === "k0") return k === 0;
+      if (kelasFilter === "k1-6") return k >= 1 && k <= 6;
+      if (kelasFilter === "k7-9") return k >= 7 && k <= 9;
+      return true;
+    });
+  }, [hadirList, kelasFilter]);
+
+  // (opsional) count per kategori buat badge
+  const countK0 = useMemo(
+    () => hadirList.filter((p) => Number(p.kelas) === 0).length,
+    [hadirList]
+  );
+
+  const countK16 = useMemo(
+    () =>
+      hadirList.filter((p) => {
+        const k = Number(p.kelas);
+        return k >= 1 && k <= 6;
+      }).length,
+    [hadirList]
+  );
+  const countK79 = useMemo(
+    () =>
+      hadirList.filter((p) => {
+        const k = Number(p.kelas);
+        return k >= 7 && k <= 9;
+      }).length,
+    [hadirList]
+  );
 
   const pesertaMap = useMemo(() => {
     const map = new Map();
@@ -257,6 +257,113 @@ const countK79 = useMemo(
       currentRound: r + 1,
       byes, // simpan BYE ronde berikutnya (dipakai sekali lagi)
     });
+  }
+
+  async function exportActiveLombaPdf() {
+    if (!active) return;
+
+    // lazy import biar aman di Next (no SSR)
+    const { jsPDF } = await import("jspdf");
+    const autoTable = (await import("jspdf-autotable")).default;
+
+    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    const marginX = 40;
+    let y = 50;
+
+    const formatName = (id) => pesertaMap.get(id)?.nama || String(id);
+
+    // Title
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(16);
+    doc.text(`Rekap Lomba: ${active.nama || "-"}`, marginX, y);
+    y += 18;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(11);
+    doc.text(`Status: ${active.status}`, marginX, y);
+    y += 16;
+
+    // BYE info (kalau ada)
+    if (Array.isArray(active.byes) && active.byes.length > 0) {
+      doc.setFontSize(10);
+      doc.text(
+        `Peserta BYE (auto lolos di ronde berjalan): ${active.byes
+          .map(formatName)
+          .join(", ")}`,
+        marginX,
+        y
+      );
+      y += 14;
+    }
+
+    // Tabel per ronde
+    const rounds = Array.isArray(active.rounds) ? active.rounds : [];
+    if (!rounds.length) {
+      doc.text("Belum ada bracket / match.", marginX, y);
+    } else {
+      for (let r = 0; r < rounds.length; r++) {
+        const round = rounds[r];
+        y += 12;
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(12);
+        doc.text(`Round ${r + 1}`, marginX, y);
+        y += 6;
+
+        const rows = (round.matches || []).map((m, i) => [
+          i + 1,
+          formatName(m.aId),
+          formatName(m.bId),
+          m.winnerId ? formatName(m.winnerId) : "—",
+        ]);
+
+        autoTable(doc, {
+          startY: y + 8,
+          head: [["#", "Peserta A", "Peserta B", "Pemenang"]],
+          body: rows,
+          styles: { fontSize: 10, cellPadding: 6, overflow: "linebreak" },
+          headStyles: { fillColor: [30, 64, 175] }, // boleh dihapus kalau mau hitam putih
+          margin: { left: marginX, right: marginX },
+          tableWidth: "auto",
+          didDrawPage: (data) => {},
+        });
+
+        // update y setelah tabel
+        // @ts-ignore
+        y = doc.lastAutoTable.finalY;
+
+        // page break kalau butuh
+        if (r < rounds.length - 1 && y > 720) {
+          doc.addPage();
+          y = 50;
+        }
+      }
+    }
+
+    // Juara (kalau sudah ada)
+    const lastRound = rounds[rounds.length - 1];
+    const lastMatch = lastRound?.matches?.[0];
+    const champion = lastMatch?.winnerId
+      ? formatName(lastMatch.winnerId)
+      : null;
+
+    y += 20;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.text("Hasil Akhir", marginX, y);
+    y += 16;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(11);
+    doc.text(
+      `Juara: ${
+        champion || (active.status === "finished" ? "—" : "Belum selesai")
+      }`,
+      marginX,
+      y
+    );
+
+    // Simpan file
+    const safeName = (active.nama || "lomba").replace(/[^\w\-]+/g, "_");
+    doc.save(`Rekap_${safeName}.pdf`);
   }
 
   // ===== UI =====
@@ -543,8 +650,7 @@ const countK79 = useMemo(
                     </div>
                   ))}
                 </div>
-
-                <div className="mt-3 sm:mt-4">
+                <div className="mt-3 sm:mt-4 flex flex-col sm:flex-row gap-2">
                   {active.status === "finished" ? (
                     <div className="text-green-700 font-bold">
                       🏆 Juara:{" "}
@@ -564,6 +670,13 @@ const countK79 = useMemo(
                       Lanjut ke Round Berikutnya
                     </button>
                   )}
+
+                  <button
+                    onClick={exportActiveLombaPdf}
+                    className="bg-gray-800 hover:bg-black text-white px-2 ml-4  py-2 rounded-lg"
+                  >
+                    Export PDF
+                  </button>
                 </div>
               </div>
             ) : (
