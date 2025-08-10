@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import ConfirmModal from "@/components/common/ConfirmModal";
 import { FaTrashAlt } from "react-icons/fa";
+import Head from "next/head";
 
 const MAX_ACTIVE = 6;
 
@@ -226,6 +227,12 @@ export default function BracketLomba() {
 
   // ===== UI =====
   return (
+     <>
+      <Head>
+        <title>Bracket | Panitia RT</title>
+        <meta name="description" content="Kelola data peserta lomba 17 Agustusan" />
+      </Head>
+
     <div className="bg-blue-100 p-4 sm:p-6 rounded-2xl shadow-lg">
       {/* Header */}
       <header className="mb-4 sm:mb-6 flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
@@ -237,7 +244,7 @@ export default function BracketLomba() {
           </p>
         </div>
         <span className="self-start sm:self-auto text-[10px] sm:text-xs bg-blue-600 text-white px-2 py-1 sm:px-3 sm:py-1 rounded-full">
-          #CupStyle
+          #Lomba 17 Agustus
         </span>
       </header>
 
@@ -501,5 +508,6 @@ export default function BracketLomba() {
         onClose={() => setOpenConfirm(false)}
       />
     </div>
+    </>
   );
 }

@@ -86,10 +86,18 @@ export default function Sidebar({ onMenuClick, activeKey, isOpen, onClose }) {
 
 const SidebarContent = () => (
   <div className="h-full w-64 bg-blue-900 shadow-md border-r border-blue-800/40 flex flex-col">
-    <div className="p-4 flex items-center gap-3 border-b border-blue-700 text-white">
-      <Image src="/logo.png" alt="Logo RT 10" width={40} height={40} />
+    <div className="h-[72px] w-full flex items-center gap-3 border-b border-blue-700 text-white px-4">
+      <Image
+        src="/katar.png"
+        alt="Logo RT 10"
+        width={40}
+        height={40}
+        className="brightness-0 invert scale-150"
+        style={{ maxWidth: "none", maxHeight: "none" }}
+      />
       <span className="font-bold text-lg">HUT RI ke-80</span>
     </div>
+
     <nav className="p-3 space-y-1.5 flex-1 overflow-y-auto">
       {menu.map((m, idx) =>
         m.type === "divider" ? (

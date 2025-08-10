@@ -16,6 +16,7 @@ import {
   deleteObject,
 } from "firebase/storage";
 import { FaTrashAlt } from "react-icons/fa";
+import Head from "next/head";
 
 export default function DaftarHadiah() {
   const [items, setItems] = useState([]);
@@ -125,6 +126,12 @@ export default function DaftarHadiah() {
   );
 
   return (
+     <>
+      <Head>
+        <title>Hadiah | Panitia RT</title>
+        <meta name="description" content="Kelola data peserta lomba 17 Agustusan" />
+      </Head>
+
     <div className="bg-blue-100 p-3 sm:p-6 rounded-2xl shadow-lg max-w-screen-lg mx-auto w-full overflow-x-hidden pb-[calc(env(safe-area-inset-bottom)+8px)]">
       {/* Header */}
       <header className="mb-4 sm:mb-6 flex items-start sm:items-center justify-between gap-3 flex-wrap">
@@ -358,5 +365,6 @@ export default function DaftarHadiah() {
         onClose={() => setOpenConfirm(false)}
       />
     </div>
+    </>
   );
 }

@@ -9,6 +9,7 @@ import {
 } from "firebase/firestore";
 import { FaTrashAlt } from "react-icons/fa";
 import ConfirmModal from "@/components/common/ConfirmModal";
+import Head from "next/head";
 
 /* ===== Hook debounce value (lebih enak buat search) ===== */
 function useDebouncedValue(value, delay = 400) {
@@ -51,6 +52,8 @@ export default function ManajemenPeserta() {
     setForm({ nama: "", umur: "", kelas: "" });
   };
 
+   
+
   const askDelete = (id) => {
     setTargetId(id);
     setOpenConfirm(true);
@@ -75,14 +78,14 @@ export default function ManajemenPeserta() {
     () => filteredPeserta.filter((p) => Number(p.kelas) === 0),
     [filteredPeserta]
   );
-  const kelas1to5 = useMemo(
-    () =>
-      filteredPeserta.filter((p) => {
-        const k = Number(p.kelas);
-        return k >= 1 && k <= 5;
-      }),
-    [filteredPeserta]
-  );
+  const kelas1to6 = useMemo(
+   () =>
+     filteredPeserta.filter((p) => {
+           const k = Number(p.kelas);
+           return k >= 1 && k <= 6;
+         }),
+       [filteredPeserta]
+     );
   const kelas7to9 = useMemo(
     () =>
       filteredPeserta.filter((p) => {
@@ -92,7 +95,18 @@ export default function ManajemenPeserta() {
     [filteredPeserta]
   );
 
+ const known = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+ const kelasLain = useMemo(
+   () => filteredPeserta.filter((p) => !known.has(Number(p.kelas))),
+   [filteredPeserta]
+ );
+
   return (
+     <>
+      <Head>
+        <title>Manajemen Peserta | Panitia RT</title>
+        <meta name="description" content="Kelola data peserta lomba 17 Agustusan" />
+      </Head>
     <div className="bg-blue-100 p-3 sm:p-6 rounded-2xl shadow-lg max-w-screen-lg mx-auto w-full overflow-x-hidden pb-[calc(env(safe-area-inset-bottom)+8px)]">
       <h2 className="text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight mb-3">
         Manajemen Peserta
@@ -160,11 +174,11 @@ export default function ManajemenPeserta() {
         <ResponsiveList data={kelas0} askDelete={askDelete} tableId="tbl-k0" />
       </Section>
 
-      <Section title="Kelas 1 - 5">
+      <Section title="Kelas 1 - 6">
         <ResponsiveList
-          data={kelas1to5}
+          data={kelas1to6}
           askDelete={askDelete}
-          tableId="tbl-k1-5"
+          tableId="tbl-k1-6"
         />
       </Section>
 
@@ -175,6 +189,16 @@ export default function ManajemenPeserta() {
           tableId="tbl-k7-9"
         />
       </Section>
+
+      {kelasLain.length > 0 && (
+        <Section title="Kelas Lain">
+          <ResponsiveList
+            data={kelasLain}
+            askDelete={askDelete}
+            tableId="tbl-lain"
+          />
+        </Section>
+      )}
 
       {/* Modal reusable */}
       <ConfirmModal
@@ -187,7 +211,8 @@ export default function ManajemenPeserta() {
         onConfirm={doDelete}
         onClose={() => setOpenConfirm(false)}
       />
-    </div>
+    </div> 
+    </>
   );
 }
 

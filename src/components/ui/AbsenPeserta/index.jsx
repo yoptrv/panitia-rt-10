@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { db } from "@/lib/firebase/init";
 import { collection, updateDoc, doc, onSnapshot } from "firebase/firestore";
 import { FaCheckSquare, FaRegSquare } from "react-icons/fa";
+import Head from "next/head";
 
 export default function AbsenPeserta() {
   const [peserta, setPeserta] = useState([]);
@@ -83,6 +84,11 @@ function Section({ title, children }) {
 function ResponsiveList({ data, toggleHadir, tableId }) {
   return (
     <>
+      <Head>
+        <title>Absensi | Panitia RT</title>
+        <meta name="description" content="Kelola data peserta lomba 17 Agustusan" />
+      </Head>
+
       {/* MOBILE CARDS */}
       <div className="sm:hidden space-y-2">
         {data.length === 0 ? (

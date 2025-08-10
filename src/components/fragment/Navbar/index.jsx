@@ -13,7 +13,16 @@ export default function Navbar({ onToggleMenu }) {
   };
 
   return (
-    <header className="flex justify-between items-center bg-white text-blue-700 p-4 shadow-md">
+    <header
+      className="
+        h-[72px]               /* <- match dengan header sidebar */
+        bg-white
+        border-b border-blue-200
+        flex items-center justify-between
+        px-4                   /* horizontal padding aja biar tinggi fix */
+        sticky top-0 z-30      /* optional: biar nempel di atas saat scroll */
+      "
+    >
       {/* Tombol Hamburger untuk HP */}
       <button
         onClick={onToggleMenu}

@@ -10,6 +10,7 @@ import {
 import { doc, updateDoc } from "firebase/firestore";
 import { useRouter } from "next/router";
 import bcrypt from "bcryptjs";
+import Head from "next/head";
 
 export default function EditProfileView() {
   const { user } = useAuth();
@@ -75,6 +76,12 @@ export default function EditProfileView() {
   const showBanner = Boolean(success || error);
 
   return (
+     <>
+      <Head>
+        <title>Edit Password | Panitia RT</title>
+        <meta name="description" content="Kelola data peserta lomba 17 Agustusan" />
+      </Head>
+
     <div className="w-full">
       <div
         className={`mx-auto bg-blue-100 rounded-2xl shadow p-4 sm:p-6 ${
@@ -160,6 +167,7 @@ export default function EditProfileView() {
         }
       `}</style>
     </div>
+    </>
   );
 }
 
