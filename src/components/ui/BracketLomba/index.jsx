@@ -85,6 +85,40 @@ export default function BracketLomba() {
     () => lombaList.find((x) => x.id === activeId) || null,
     [lombaList, activeId]
   );
+const [kelasFilter, setKelasFilter] = useState("k0"); // "k0" | "k1-6" | "k7-9"
+
+const filteredHadirList = useMemo(() => {
+  return hadirList.filter((p) => {
+    const k = Number(p.kelas);
+    if (kelasFilter === "k0") return k === 0;
+    if (kelasFilter === "k1-6") return k >= 1 && k <= 6;
+    if (kelasFilter === "k7-9") return k >= 7 && k <= 9;
+    return true;
+  });
+}, [hadirList, kelasFilter]);
+
+// (opsional) count per kategori buat badge
+const countK0 = useMemo(
+  () => hadirList.filter((p) => Number(p.kelas) === 0).length,
+  [hadirList]
+);
+
+const countK16 = useMemo(
+  () =>
+    hadirList.filter((p) => {
+      const k = Number(p.kelas);
+      return k >= 1 && k <= 6;
+    }).length,
+  [hadirList]
+);
+const countK79 = useMemo(
+  () =>
+    hadirList.filter((p) => {
+      const k = Number(p.kelas);
+      return k >= 7 && k <= 9;
+    }).length,
+  [hadirList]
+);
 
   const pesertaMap = useMemo(() => {
     const map = new Map();
@@ -227,287 +261,333 @@ export default function BracketLomba() {
 
   // ===== UI =====
   return (
-     <>
+    <>
       <Head>
         <title>Bracket | Panitia RT</title>
-        <meta name="description" content="Kelola data peserta lomba 17 Agustusan" />
+        <meta
+          name="description"
+          content="Kelola data peserta lomba 17 Agustusan"
+        />
       </Head>
 
-    <div className="bg-blue-100 p-4 sm:p-6 rounded-2xl shadow-lg">
-      {/* Header */}
-      <header className="mb-4 sm:mb-6 flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold">Bracket Lomba</h2>
-          <p className="text-xs sm:text-sm text-blue-900/70">
-            Buat maks {MAX_ACTIVE} lomba, pilih peserta hadir, generate bracket,
-            tentukan pemenang tiap round.
-          </p>
-        </div>
-        <span className="self-start sm:self-auto text-[10px] sm:text-xs bg-blue-600 text-white px-2 py-1 sm:px-3 sm:py-1 rounded-full">
-          #Lomba 17 Agustus
-        </span>
-      </header>
-
-      {/* Buat Lomba */}
-      <div className="bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm mb-4 sm:mb-6">
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="text"
-            placeholder="Nama Lomba (ex: Tarik Tambang)"
-            value={namaLomba}
-            onChange={(e) => setNamaLomba(e.target.value)}
-            className="flex-1 border border-blue-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
-          />
-          <button
-            onClick={createLomba}
-            disabled={saving}
-            className={`bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg ${
-              saving ? "opacity-60" : ""
-            }`}
-          >
-            {saving ? "Membuat..." : "Buat Lomba"}
-          </button>
-        </div>
-        <div className="text-xs text-blue-900/70 mt-2">
-          Lomba aktif: <b>{activeCount}</b> / {MAX_ACTIVE}
-        </div>
-      </div>
-
-      {/* List Lomba */}
-      <div className="bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm mb-4 sm:mb-6">
-        <div className="flex flex-wrap gap-2">
-          {lombaList.map((l) => (
-            <button
-              key={l.id}
-              onClick={() => setActiveId(l.id)}
-              className={`px-3 py-2 rounded-lg border text-sm ${
-                activeId === l.id
-                  ? "bg-blue-600 text-white border-blue-600"
-                  : "bg-white text-blue-700 border-blue-200 hover:bg-blue-50"
-              }`}
-              title={l.status}
-            >
-              {l.nama}{" "}
-              {l.status === "finished"
-                ? "🏆"
-                : l.status === "ongoing"
-                ? "🔥"
-                : "🧩"}
-            </button>
-          ))}
-          {lombaList.length === 0 && (
-            <span className="text-sm text-blue-900/70">
-              Belum ada lomba. Buat dulu di atas.
-            </span>
-          )}
-        </div>
-
-        {active && (
-          <div className="mt-3 flex flex-col sm:flex-row gap-2 sm:items-center">
-            <span className="text-sm text-blue-900/80">
-              Aktif: <b>{active.nama}</b> — Status: <b>{active.status}</b>
-            </span>
-
-            {/* Tombol hapus lomba aktif -> pakai active (BUKAN row) */}
-            <button
-              onClick={() => askDelete(active)}
-              className="sm:ml-auto bg-red-500 hover:bg-red-600 text-white p-2 rounded inline-flex items-center gap-2"
-              title="Hapus lomba"
-            >
-              <FaTrashAlt /> <span className="text-sm">Hapus Lomba</span>
-            </button>
-
-            {/* Modal konfirmasi */}
-            <ConfirmModal
-              open={openConfirm}
-              title="Hapus Lomba"
-              description={`Data bracket dan peserta di lomba "${
-                target?.nama || ""
-              }" akan dihapus permanen. Lanjutkan?`}
-              confirmText="Ya, hapus"
-              cancelText="Batal"
-              danger
-              onConfirm={doDelete}
-              onClose={() => setOpenConfirm(false)}
-            />
+      <div className="bg-blue-100 p-4 sm:p-6 rounded-2xl shadow-lg">
+        {/* Header */}
+        <header className="mb-4 sm:mb-6 flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-2xl sm:text-3xl font-extrabold">
+              Bracket Lomba
+            </h2>
+            <p className="text-xs sm:text-sm text-blue-900/70">
+              Buat maks {MAX_ACTIVE} lomba, pilih peserta hadir, generate
+              bracket, tentukan pemenang tiap round.
+            </p>
           </div>
-        )}
-      </div>
+          <span className="self-start sm:self-auto text-[10px] sm:text-xs bg-blue-600 text-white px-2 py-1 sm:px-3 sm:py-1 rounded-full">
+            #Lomba 17 Agustus
+          </span>
+        </header>
 
-      {/* Pilih Peserta (hanya saat draft) */}
-      {active && active.status === "draft" && (
+        {/* Buat Lomba */}
         <div className="bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm mb-4 sm:mb-6">
-          <h3 className="font-bold mb-3 text-base sm:text-lg">
-            Pilih Peserta (yang hadir)
-          </h3>
-          <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 gap-2 max-h-72 overflow-auto pr-1">
-            {hadirList.map((p) => (
-              <label
-                key={p.id}
-                className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-sm"
-              >
-                <input
-                  type="checkbox"
-                  checked={!!selectedPeserta[p.id]}
-                  onChange={() => toggleSelect(p.id)}
-                />
-                <span className="truncate">
-                  {p.nama} <span className="text-blue-900/60">({p.kelas})</span>
-                </span>
-              </label>
-            ))}
-            {hadirList.length === 0 && (
-              <div className="text-sm text-blue-900/70">
-                Belum ada peserta hadir. Tandai hadir di menu Absen dulu.
-              </div>
-            )}
-          </div>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mt-3">
-            <span className="text-sm text-blue-900/80">
-              Dipilih: <b>{selectedIds.length}</b> peserta
-            </span>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              placeholder="Nama Lomba (ex: Tarik Tambang)"
+              value={namaLomba}
+              onChange={(e) => setNamaLomba(e.target.value)}
+              className="flex-1 border border-blue-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
+            />
             <button
-              onClick={attachPesertaAndGenerate}
-              disabled={saving || selectedIds.length < 2}
-              className={`bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg ${
+              onClick={createLomba}
+              disabled={saving}
+              className={`bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg ${
                 saving ? "opacity-60" : ""
               }`}
             >
-              {saving ? "Proses..." : "Generate Bracket"}
+              {saving ? "Membuat..." : "Buat Lomba"}
             </button>
           </div>
+          <div className="text-xs text-blue-900/70 mt-2">
+            Lomba aktif: <b>{activeCount}</b> / {MAX_ACTIVE}
+          </div>
         </div>
-      )}
 
-      {/* Bracket Viewer */}
-      {active && active.status !== "draft" && (
-        <div className="bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm">
-          <h3 className="font-bold mb-3 text-base sm:text-lg">
-            {active.nama} — Bracket
-          </h3>
+        {/* List Lomba */}
+        <div className="bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm mb-4 sm:mb-6">
+          <div className="flex flex-wrap gap-2">
+            {lombaList.map((l) => (
+              <button
+                key={l.id}
+                onClick={() => setActiveId(l.id)}
+                className={`px-3 py-2 rounded-lg border text-sm ${
+                  activeId === l.id
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "bg-white text-blue-700 border-blue-200 hover:bg-blue-50"
+                }`}
+                title={l.status}
+              >
+                {l.nama}{" "}
+                {l.status === "finished"
+                  ? "🏆"
+                  : l.status === "ongoing"
+                  ? "🔥"
+                  : "🧩"}
+              </button>
+            ))}
+            {lombaList.length === 0 && (
+              <span className="text-sm text-blue-900/70">
+                Belum ada lomba. Buat dulu di atas.
+              </span>
+            )}
+          </div>
 
-          {Array.isArray(active.byes) && active.byes.length > 0 && (
-            <div className="text-xs text-blue-900/70 mb-2">
-              Auto-lolos (BYE):{" "}
-              {active.byes
-                .map((id) => pesertaMap.get(id)?.nama || id)
-                .join(", ")}
+          {active && (
+            <div className="mt-3 flex flex-col sm:flex-row gap-2 sm:items-center">
+              <span className="text-sm text-blue-900/80">
+                Aktif: <b>{active.nama}</b> — Status: <b>{active.status}</b>
+              </span>
+
+              {/* Tombol hapus lomba aktif -> pakai active (BUKAN row) */}
+              <button
+                onClick={() => askDelete(active)}
+                className="sm:ml-auto bg-red-500 hover:bg-red-600 text-white p-2 rounded inline-flex items-center gap-2"
+                title="Hapus lomba"
+              >
+                <FaTrashAlt /> <span className="text-sm">Hapus Lomba</span>
+              </button>
+
+              {/* Modal konfirmasi */}
+              <ConfirmModal
+                open={openConfirm}
+                title="Hapus Lomba"
+                description={`Data bracket dan peserta di lomba "${
+                  target?.nama || ""
+                }" akan dihapus permanen. Lanjutkan?`}
+                confirmText="Ya, hapus"
+                cancelText="Batal"
+                danger
+                onConfirm={doDelete}
+                onClose={() => setOpenConfirm(false)}
+              />
             </div>
           )}
+        </div>
 
-          {active.rounds?.length ? (
-            <div className="overflow-x-auto">
-              <div className="flex gap-3 sm:gap-6 min-w-max">
-                {active.rounds.map((round, rIdx) => (
-                  <div key={rIdx} className="min-w-[220px] sm:min-w-[260px]">
-                    <div className="text-sm font-semibold mb-2">
-                      Round {rIdx + 1}
-                      {active.currentRound === rIdx &&
-                      active.status !== "finished"
-                        ? " (Current)"
-                        : ""}
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      {(round.matches || []).map((m, i) => {
-                        const a = pesertaMap.get(m.aId);
-                        const b = pesertaMap.get(m.bId);
-                        const aName = a?.nama || m.aId;
-                        const bName = b?.nama || m.bId;
-                        const isCurrent =
-                          active.currentRound === rIdx &&
-                          active.status !== "finished";
+        {/* Pilih Peserta (hanya saat draft) */}
+        {active && active.status === "draft" && (
+          <div className="bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm mb-4 sm:mb-6">
+            <h3 className="font-bold mb-3 text-base sm:text-lg">
+              Pilih Peserta (yang hadir)
+            </h3>
 
-                        return (
-                          <div
-                            key={i}
-                            className="bg-blue-50 border border-blue-200 rounded-lg p-3"
-                          >
+            {/* Segmented filter */}
+            <div className="flex flex-wrap gap-2 mb-3">
+              <button
+                onClick={() => setKelasFilter("k0")}
+                className={`px-3 py-1.5 rounded-full text-sm border ${
+                  kelasFilter === "k0"
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "bg-white text-blue-700 border-blue-200 hover:bg-blue-50"
+                }`}
+              >
+                Kelas 0 <span className="opacity-80">({countK0})</span>
+              </button>
+              <button
+                onClick={() => setKelasFilter("k1-6")}
+                className={`px-3 py-1.5 rounded-full text-sm border ${
+                  kelasFilter === "k1-6"
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "bg-white text-blue-700 border-blue-200 hover:bg-blue-50"
+                }`}
+              >
+                Kelas 1–6 <span className="opacity-80">({countK16})</span>
+              </button>
+              <button
+                onClick={() => setKelasFilter("k7-9")}
+                className={`px-3 py-1.5 rounded-full text-sm border ${
+                  kelasFilter === "k7-9"
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "bg-white text-blue-700 border-blue-200 hover:bg-blue-50"
+                }`}
+              >
+                Kelas 7–9 <span className="opacity-80">({countK79})</span>
+              </button>
+            </div>
+
+            {/* List peserta (hasil filter) */}
+            <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 gap-2 max-h-72 overflow-auto pr-1">
+              {filteredHadirList.map((p) => (
+                <label
+                  key={p.id}
+                  className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={!!selectedPeserta[p.id]}
+                    onChange={() => toggleSelect(p.id)}
+                  />
+                  <span className="truncate">
+                    {p.nama}{" "}
+                    <span className="text-blue-900/60">({p.kelas})</span>
+                  </span>
+                </label>
+              ))}
+
+              {filteredHadirList.length === 0 && (
+                <div className="text-sm text-blue-900/70">
+                  Belum ada peserta di kategori ini. Coba kategori lain atau
+                  tandai hadir di menu Absen.
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mt-3">
+              <span className="text-sm text-blue-900/80">
+                Dipilih: <b>{selectedIds.length}</b> peserta
+              </span>
+              <button
+                onClick={attachPesertaAndGenerate}
+                disabled={saving || selectedIds.length < 2}
+                className={`bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg ${
+                  saving ? "opacity-60" : ""
+                }`}
+              >
+                {saving ? "Proses..." : "Generate Bracket"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Bracket Viewer */}
+        {active && active.status !== "draft" && (
+          <div className="bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm">
+            <h3 className="font-bold mb-3 text-base sm:text-lg">
+              {active.nama} — Bracket
+            </h3>
+
+            {Array.isArray(active.byes) && active.byes.length > 0 && (
+              <div className="text-xs text-blue-900/70 mb-2">
+                Auto-lolos (BYE):{" "}
+                {active.byes
+                  .map((id) => pesertaMap.get(id)?.nama || id)
+                  .join(", ")}
+              </div>
+            )}
+
+            {active.rounds?.length ? (
+              <div className="overflow-x-auto">
+                <div className="flex gap-3 sm:gap-6 min-w-max">
+                  {active.rounds.map((round, rIdx) => (
+                    <div key={rIdx} className="min-w-[220px] sm:min-w-[260px]">
+                      <div className="text-sm font-semibold mb-2">
+                        Round {rIdx + 1}
+                        {active.currentRound === rIdx &&
+                        active.status !== "finished"
+                          ? " (Current)"
+                          : ""}
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        {(round.matches || []).map((m, i) => {
+                          const a = pesertaMap.get(m.aId);
+                          const b = pesertaMap.get(m.bId);
+                          const aName = a?.nama || m.aId;
+                          const bName = b?.nama || m.bId;
+                          const isCurrent =
+                            active.currentRound === rIdx &&
+                            active.status !== "finished";
+
+                          return (
                             <div
-                              className={`px-2 py-1 rounded text-sm ${
-                                m.winnerId === m.aId
-                                  ? "bg-green-100 font-semibold"
-                                  : ""
-                              }`}
+                              key={i}
+                              className="bg-blue-50 border border-blue-200 rounded-lg p-3"
                             >
-                              {aName}
-                            </div>
-                            <div
-                              className={`px-2 py-1 rounded mt-1 text-sm ${
-                                m.winnerId === m.bId
-                                  ? "bg-green-100 font-semibold"
-                                  : ""
-                              }`}
-                            >
-                              {bName}
-                            </div>
-
-                            {isCurrent && (
-                              <div className="flex gap-2 mt-2">
-                                <button
-                                  onClick={() => setWinner(i, m.aId)}
-                                  className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs sm:text-sm px-2 py-1 rounded"
-                                >
-                                  Menang: {aName}
-                                </button>
-                                <button
-                                  onClick={() => setWinner(i, m.bId)}
-                                  className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs sm:text-sm px-2 py-1 rounded"
-                                >
-                                  Menang: {bName}
-                                </button>
+                              <div
+                                className={`px-2 py-1 rounded text-sm ${
+                                  m.winnerId === m.aId
+                                    ? "bg-green-100 font-semibold"
+                                    : ""
+                                }`}
+                              >
+                                {aName}
                               </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                              <div
+                                className={`px-2 py-1 rounded mt-1 text-sm ${
+                                  m.winnerId === m.bId
+                                    ? "bg-green-100 font-semibold"
+                                    : ""
+                                }`}
+                              >
+                                {bName}
+                              </div>
+
+                              {isCurrent && (
+                                <div className="flex gap-2 mt-2">
+                                  <button
+                                    onClick={() => setWinner(i, m.aId)}
+                                    className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs sm:text-sm px-2 py-1 rounded"
+                                  >
+                                    Menang: {aName}
+                                  </button>
+                                  <button
+                                    onClick={() => setWinner(i, m.bId)}
+                                    className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs sm:text-sm px-2 py-1 rounded"
+                                  >
+                                    Menang: {bName}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
 
-              <div className="mt-3 sm:mt-4">
-                {active.status === "finished" ? (
-                  <div className="text-green-700 font-bold">
-                    🏆 Juara:{" "}
-                    {(() => {
-                      const lastRound = active.rounds[active.rounds.length - 1];
-                      const lastMatch = lastRound?.matches?.[0];
-                      const champ = pesertaMap.get(lastMatch?.winnerId);
-                      return champ?.nama || lastMatch?.winnerId || "—";
-                    })()}
-                  </div>
-                ) : (
-                  <button
-                    onClick={advanceRound}
-                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg"
-                  >
-                    Lanjut ke Round Berikutnya
-                  </button>
-                )}
+                <div className="mt-3 sm:mt-4">
+                  {active.status === "finished" ? (
+                    <div className="text-green-700 font-bold">
+                      🏆 Juara:{" "}
+                      {(() => {
+                        const lastRound =
+                          active.rounds[active.rounds.length - 1];
+                        const lastMatch = lastRound?.matches?.[0];
+                        const champ = pesertaMap.get(lastMatch?.winnerId);
+                        return champ?.nama || lastMatch?.winnerId || "—";
+                      })()}
+                    </div>
+                  ) : (
+                    <button
+                      onClick={advanceRound}
+                      className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg"
+                    >
+                      Lanjut ke Round Berikutnya
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="text-sm text-blue-900/70">
-              Belum ada bracket. Pilih peserta lalu klik “Generate Bracket”.
-            </div>
-          )}
-        </div>
-      )}
+            ) : (
+              <div className="text-sm text-blue-900/70">
+                Belum ada bracket. Pilih peserta lalu klik “Generate Bracket”.
+              </div>
+            )}
+          </div>
+        )}
 
-      {/* Modal hapus (reusable) */}
-      <ConfirmModal
-        open={openConfirm}
-        title="Hapus Lomba"
-        description={`Yakin hapus lomba "${
-          target?.nama || ""
-        }"? Aksi ini tidak bisa dibatalkan.`}
-        confirmText="Ya, hapus"
-        cancelText="Batal"
-        danger
-        onConfirm={doDelete}
-        onClose={() => setOpenConfirm(false)}
-      />
-    </div>
+        {/* Modal hapus (reusable) */}
+        <ConfirmModal
+          open={openConfirm}
+          title="Hapus Lomba"
+          description={`Yakin hapus lomba "${
+            target?.nama || ""
+          }"? Aksi ini tidak bisa dibatalkan.`}
+          confirmText="Ya, hapus"
+          cancelText="Batal"
+          danger
+          onConfirm={doDelete}
+          onClose={() => setOpenConfirm(false)}
+        />
+      </div>
     </>
   );
 }

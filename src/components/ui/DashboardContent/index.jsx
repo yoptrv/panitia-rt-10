@@ -74,19 +74,12 @@ export default function DashboardContent() {
   const sortByTime = (rows) =>
     [...rows].sort((a, b) => (a.time || "").localeCompare(b.time || ""));
 
-  // ——— Fallback rundown ———
   const fallbackRundown = [
     {
-      time: "07:00",
-      title: "Pembukaan — Indonesia Raya",
-      desc: "Start strong 🇮🇩",
+      time: "00:00",
+      title: "Segera Hadir!",
+      desc: "Jadwal rahasia — stay tuned 🤫",
     },
-    { time: "07:10", title: "Sambutan Panitia", desc: "Rules & vibe check" },
-    { time: "07:30", title: "Lomba Anak", desc: "Kerupuk, kelereng, balon" },
-    { time: "10:00", title: "Break", desc: "Snack & hydrate" },
-    { time: "13:30", title: "Lomba Ibu-Ibu", desc: "Make up mata tertutup" },
-    { time: "14:30", title: "Lomba Bapak-Bapak", desc: "Tarik tambang" },
-    { time: "16:00", title: "Pembagian Hadiah", desc: "Doorprize & foto" },
   ];
 
   // Normalisasi rundown dari Firestore (format baru: time/title/desc)
