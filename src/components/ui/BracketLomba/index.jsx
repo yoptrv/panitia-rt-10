@@ -262,6 +262,10 @@ export default function BracketLomba() {
   async function exportActiveLombaPdf() {
     if (!active) return;
 
+    if (active.status !== "finished") {
+      alert("Lomba belum selesai, belum ada juara untuk diexport.");
+      return;
+    }
     // lazy import biar aman di Next (no SSR)
     const { jsPDF } = await import("jspdf");
     const autoTable = (await import("jspdf-autotable")).default;
@@ -611,7 +615,7 @@ export default function BracketLomba() {
                               <div
                                 className={`px-2 py-1 rounded text-sm ${
                                   m.winnerId === m.aId
-                                    ? "bg-green-100 font-semibold"
+                                    ? "bg-green-500 font-semibold"
                                     : ""
                                 }`}
                               >
@@ -620,7 +624,7 @@ export default function BracketLomba() {
                               <div
                                 className={`px-2 py-1 rounded mt-1 text-sm ${
                                   m.winnerId === m.bId
-                                    ? "bg-green-100 font-semibold"
+                                    ? "bg-green-500 font-semibold"
                                     : ""
                                 }`}
                               >
@@ -631,15 +635,15 @@ export default function BracketLomba() {
                                 <div className="flex gap-2 mt-2">
                                   <button
                                     onClick={() => setWinner(i, m.aId)}
-                                    className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs sm:text-sm px-2 py-1 rounded"
+                                    className="flex-1 bg-yellow-200 hover:bg-yellow-400 text-xs sm:text-sm px-2 py-1 rounded"
                                   >
-                                    Menang: {aName}
+                                    Winner: {aName}
                                   </button>
                                   <button
                                     onClick={() => setWinner(i, m.bId)}
-                                    className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs sm:text-sm px-2 py-1 rounded"
+                                    className="flex-1 bg-yellow-200 hover:bg-yellow-400 text-xs sm:text-sm px-2 py-1 rounded"
                                   >
-                                    Menang: {bName}
+                                    Winner: {bName}
                                   </button>
                                 </div>
                               )}
@@ -652,16 +656,26 @@ export default function BracketLomba() {
                 </div>
                 <div className="mt-3 sm:mt-4 flex flex-col sm:flex-row gap-2">
                   {active.status === "finished" ? (
-                    <div className="text-green-700 font-bold">
-                      🏆 Juara:{" "}
-                      {(() => {
-                        const lastRound =
-                          active.rounds[active.rounds.length - 1];
-                        const lastMatch = lastRound?.matches?.[0];
-                        const champ = pesertaMap.get(lastMatch?.winnerId);
-                        return champ?.nama || lastMatch?.winnerId || "—";
-                      })()}
-                    </div>
+                    <>
+                      <div className="text-green-700 font-bold">
+                        🏆 Juara:{" "}
+                        {(() => {
+                          const lastRound =
+                            active.rounds[active.rounds.length - 1];
+                          const lastMatch = lastRound?.matches?.[0];
+                          const champ = pesertaMap.get(lastMatch?.winnerId);
+                          return champ?.nama || lastMatch?.winnerId || "—";
+                        })()}
+                      </div>
+
+                      {/* 👉 Export PDF cuma muncul kalau status finished */}
+                      <button
+                        onClick={exportActiveLombaPdf}
+                        className="bg-gray-800 hover:bg-black text-white px-4 py-2 rounded-lg"
+                      >
+                        Export PDF
+                      </button>
+                    </>
                   ) : (
                     <button
                       onClick={advanceRound}
@@ -670,13 +684,6 @@ export default function BracketLomba() {
                       Lanjut ke Round Berikutnya
                     </button>
                   )}
-
-                  <button
-                    onClick={exportActiveLombaPdf}
-                    className="bg-gray-800 hover:bg-black text-white px-2 ml-4  py-2 rounded-lg"
-                  >
-                    Export PDF
-                  </button>
                 </div>
               </div>
             ) : (
