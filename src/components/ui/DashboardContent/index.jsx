@@ -173,7 +173,7 @@ export default function DashboardContent() {
       </Head>
 
       {/* Anti horizontal scroll global di halaman ini */}
-      <div className="w-full overflow-x-hidden">
+      <div className="w-full overflow-x-hidden bg-blue-100 p-3 sm:p-6 rounded-2xl shadow-lg ">
         <div className="mx-auto w-full max-w-7xl px-3 sm:px-4 md:px-6 space-y-4 sm:space-y-6">
           {/* Header */}
           <div className="flex items-start justify-between gap-2">
