@@ -36,7 +36,7 @@ export default function Navbar({ onToggleMenu }) {
 
       <div className="flex items-center gap-2 text-sm sm:text-base">
         <span className="truncate max-w-[150px] sm:max-w-none">
-          👤 {user?.name || "Panitia"} {user?.email && `(${user.email})`}
+          👤 {user?.name || "Panitia"} 
         </span>
         <button
           onClick={handleLogout}
