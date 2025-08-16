@@ -30,15 +30,24 @@ function shuffle(arr) {
   return a;
 }
 
-// INDIVIDU (FFA): buat grup N orang per match; sisa <2 di-skip
+
 function makeMatchesFFA(ids, size = 2) {
   const out = [];
   for (let i = 0; i < ids.length; i += size) {
     const slice = ids.slice(i, i + size);
-    if (slice.length > 1) out.push({ ids: slice, winnerId: null });
+
+    if (slice.length === 1) {
+      // BYE: match 1 orang, auto pemenang
+      out.push({ ids: slice, winnerId: slice[0], isBye: true });
+    } else if (slice.length > 1) {
+      // normal match
+      out.push({ ids: slice, winnerId: null });
+    }
+    // slice.length === 0 tidak terjadi
   }
   return out;
 }
+
 
 // TIM: pecah peserta menjadi tim (size 2 atau 3)
 function chunkTeams(ids, teamSize) {
@@ -944,10 +953,7 @@ export default function BracketLomba() {
                               : [m.aId, m.bId].filter(Boolean);
 
                           return (
-                            <div
-                              key={i}
-                              className="bg-blue-50 border border-blue-200 rounded-lg p-3"
-                            >
+                            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                               <div className="flex flex-col gap-1">
                                 {participants.map((pid, idx) => {
                                   const name = pesertaMap.get(pid)?.nama || pid;
@@ -962,12 +968,18 @@ export default function BracketLomba() {
                                       }`}
                                     >
                                       {name}
+                                      {participants.length === 1 && (
+                                        <span className="ml-2 text-xs text-blue-900/70">
+                                          (BYE)
+                                        </span>
+                                      )}
                                     </div>
                                   );
                                 })}
                               </div>
 
-                              {isCurrent && (
+                              {/* Kalau BYE (1 peserta), gak perlu tombol pilih pemenang */}
+                              {isCurrent && participants.length > 1 && (
                                 <div className="flex flex-wrap gap-2 mt-2">
                                   {participants.map((pid, idx) => {
                                     const name =
