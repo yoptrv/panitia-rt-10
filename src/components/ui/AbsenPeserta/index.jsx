@@ -2,10 +2,12 @@ import { useState, useEffect, useMemo } from "react";
 import { db } from "@/lib/firebase/init";
 import { collection, updateDoc, doc, onSnapshot } from "firebase/firestore";
 import { FaCheckSquare, FaRegSquare } from "react-icons/fa";
+import { IoClose } from "react-icons/io5";
 import Head from "next/head";
 
 export default function AbsenPeserta() {
   const [peserta, setPeserta] = useState([]);
+  const [q, setQ] = useState("");
 
   useEffect(() => {
     const unsub = onSnapshot(collection(db, "peserta"), (snapshot) => {
@@ -18,25 +20,98 @@ export default function AbsenPeserta() {
     await updateDoc(doc(db, "peserta", id), { hadir: !status });
   };
 
-  // Kelompok kelas
+  // --- filter helper: nama / kelas / range preset ---
+  const norm = (s) => (s ?? "").toString().trim().toLowerCase();
+  const matchesQuery = (row, query) => {
+    if (!query) return true;
+    const nq = norm(query);
+
+    // match nama
+    if (norm(row.nama).includes(nq)) return true;
+
+    // match kelas angka langsung (e.g. "3")
+    const k = Number(row.kelas);
+    const numQ = Number(nq);
+    if (!Number.isNaN(numQ) && k === numQ) return true;
+
+    // preset: "k0", "k1-6", "k7-9"
+    if (nq === "k0") return k === 0;
+    if (nq === "k1-6") return k >= 1 && k <= 6;
+    if (nq === "k7-9") return k >= 7 && k <= 9;
+
+    // pola "x-y" (mis. "1-6")
+    const m = nq.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (m) {
+      const a = Number(m[1]);
+      const b = Number(m[2]);
+      if (!Number.isNaN(a) && !Number.isNaN(b)) {
+        return k >= Math.min(a, b) && k <= Math.max(a, b);
+      }
+    }
+    return false;
+  };
+
+  // Terapkan filter global dulu, baru kelompokin (biar struktur tetap sama)
+  const filtered = useMemo(
+    () => peserta.filter((p) => matchesQuery(p, q)),
+    [peserta, q]
+  );
+
+  // Kelompok kelas (dari hasil filter)
   const kelas0 = useMemo(
-    () => peserta.filter((p) => Number(p.kelas) === 0),
-    [peserta]
+    () => filtered.filter((p) => Number(p.kelas) === 0),
+    [filtered]
   );
   const kelas1to6 = useMemo(
-    () => peserta.filter((p) => Number(p.kelas) >= 1 && Number(p.kelas) <= 6),
-    [peserta]
+    () => filtered.filter((p) => Number(p.kelas) >= 1 && Number(p.kelas) <= 6),
+    [filtered]
   );
   const kelas7to9 = useMemo(
-    () => peserta.filter((p) => Number(p.kelas) >= 7 && Number(p.kelas) <= 9),
-    [peserta]
+    () => filtered.filter((p) => Number(p.kelas) >= 7 && Number(p.kelas) <= 9),
+    [filtered]
   );
 
   return (
     <div className="bg-blue-100 p-3 sm:p-6 rounded-2xl shadow-lg max-w-screen-lg mx-auto w-full overflow-x-hidden pb-[calc(env(safe-area-inset-bottom)+8px)]">
-      <h2 className="text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight mb-3 sm:mb-6">
+      <Head>
+        <title>Absensi | Panitia RT</title>
+        <meta
+          name="description"
+          content="Kelola data peserta lomba 17 Agustusan"
+        />
+      </Head>
+
+      <h2 className="text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight mb-3 sm:mb-4">
         Absen Peserta
       </h2>
+
+      {/* Search bar: full width di mobile, rapih di desktop */}
+      <div className="mb-4 sm:mb-6">
+        <div className="relative">
+          <input
+            type="text"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Cari nama atau kelas peserta..."
+            className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 pr-10 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-blue-400"
+            aria-label="Cari peserta"
+          />
+          {q && (
+            <button
+              onClick={() => setQ("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-blue-50"
+              aria-label="Hapus pencarian"
+              title="Hapus"
+            >
+              <IoClose className="text-blue-800/70" size={18} />
+            </button>
+          )}
+        </div>
+        <p className="mt-1 text-[11px] sm:text-xs text-blue-900/60">
+          Tips: ketik angka kelas (mis. <b>3</b>) atau preset <b>k0</b>,{" "}
+          <b>k1-6</b>, <b>k7-9</b>.
+        </p>
+      </div>
 
       <Section title="Kelas 0">
         <ResponsiveList
@@ -65,7 +140,6 @@ export default function AbsenPeserta() {
   );
 }
 
-/* ===== Subcomponents ===== */
 function Section({ title, children }) {
   return (
     <div className="mb-5 sm:mb-6">
@@ -77,19 +151,9 @@ function Section({ title, children }) {
   );
 }
 
-/**
- * Mobile: kartu list
- * >=sm: tabel dengan sticky header + horizontal scroll
- */
 function ResponsiveList({ data, toggleHadir, tableId }) {
   return (
     <>
-      <Head>
-        <title>Absensi | Panitia RT</title>
-        <meta name="description" content="Kelola data peserta lomba 17 Agustusan" />
-      </Head>
-
-      {/* MOBILE CARDS */}
       <div className="sm:hidden space-y-2">
         {data.length === 0 ? (
           <Empty />

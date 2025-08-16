@@ -18,7 +18,9 @@ import Head from "next/head";
 
 const MAX_ACTIVE = 6;
 
-// --- helpers ---
+/* ================= helpers ================= */
+
+// acak array
 function shuffle(arr) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -28,23 +30,54 @@ function shuffle(arr) {
   return a;
 }
 
-// Hindari BYE beruntun kalau bisa (BYE cuma ngelolosin 1 ronde)
-function pairIntoMatchesAvoidConsecutive(ids, avoidIds = []) {
-  const arr = [...ids];
-  let bye = null;
-
-  if (arr.length % 2 === 1) {
-    let byeIndex = arr.findIndex((id) => !avoidIds.includes(id));
-    if (byeIndex === -1) byeIndex = arr.length - 1; // kepepet
-    bye = arr.splice(byeIndex, 1)[0];
+// INDIVIDU (FFA): buat grup N orang per match; sisa <2 di-skip
+function makeMatchesFFA(ids, size = 2) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += size) {
+    const slice = ids.slice(i, i + size);
+    if (slice.length > 1) out.push({ ids: slice, winnerId: null });
   }
-
-  const matches = [];
-  for (let i = 0; i < arr.length; i += 2) {
-    matches.push({ aId: arr[i], bId: arr[i + 1], winnerId: null });
-  }
-  return { matches, byes: bye ? [bye] : [] };
+  return out;
 }
+
+// TIM: pecah peserta menjadi tim (size 2 atau 3)
+function chunkTeams(ids, teamSize) {
+  const teams = [];
+  for (let i = 0; i < ids.length; i += teamSize) {
+    const slice = ids.slice(i, i + teamSize);
+    teams.push(slice);
+  }
+  return teams;
+}
+
+// TIM: Firestore anti nested array → bungkus tim jadi object { members: [...] }
+function makeMatchesTeams(teams) {
+  const matches = [];
+  let carry = null;
+  const pool = [...teams];
+  if (pool.length % 2 === 1) carry = pool.pop();
+
+  for (let i = 0; i < pool.length; i += 2) {
+    matches.push({
+      teams: [{ members: pool[i] }, { members: pool[i + 1] }],
+      winnerTeam: null,
+    });
+  }
+  if (carry) {
+    // BYE: satu tim auto lolos
+    matches.push({ teams: [{ members: carry }], winnerTeam: 0 });
+  }
+  return matches;
+}
+
+// ambil anggota tim, kompatibel untuk bentuk lama (array) & baru ({members:[]})
+function getTeamMembers(team) {
+  if (Array.isArray(team)) return team; // legacy
+  if (team && Array.isArray(team.members)) return team.members; // baru
+  return [];
+}
+
+/* ================= component ================= */
 
 export default function BracketLomba() {
   const [hadirList, setHadirList] = useState([]);
@@ -54,6 +87,14 @@ export default function BracketLomba() {
   const [namaLomba, setNamaLomba] = useState("");
   const [selectedPeserta, setSelectedPeserta] = useState({});
   const [saving, setSaving] = useState(false);
+
+  // Mode & ukuran (dipakai saat draft)
+  const [mode, setMode] = useState("individual"); // "individual" | "team"
+  const [groupSize, setGroupSize] = useState(2); // individu: 2..5
+  const [teamSize, setTeamSize] = useState(2); // tim: 2 | 3
+
+  // Format turnamen
+  const [format, setFormat] = useState("elimination"); // "elimination" | "single"
 
   // modal hapus
   const [openConfirm, setOpenConfirm] = useState(false);
@@ -85,8 +126,26 @@ export default function BracketLomba() {
     () => lombaList.find((x) => x.id === activeId) || null,
     [lombaList, activeId]
   );
-  const [kelasFilter, setKelasFilter] = useState("k0"); // "k0" | "k1-6" | "k7-9"
 
+  // sinkronkan kontrol draft saat user pilih lomba (sekali, biar gak “berubah sendiri”)
+  useEffect(() => {
+    if (active?.status === "draft") {
+      setMode(active?.mode || "individual");
+      setGroupSize(Number(active?.groupSize) || 2);
+      setTeamSize(Number(active?.teamSize) || 2);
+      setFormat(active?.format || "elimination");
+    }
+  }, [
+    active?.id,
+    active?.status,
+    active?.mode,
+    active?.groupSize,
+    active?.teamSize,
+    active?.format,
+  ]);
+
+  // Filter hadir by kelompok kelas
+  const [kelasFilter, setKelasFilter] = useState("k0"); // "k0" | "k1-6" | "k7-9"
   const filteredHadirList = useMemo(() => {
     return hadirList.filter((p) => {
       const k = Number(p.kelas);
@@ -96,13 +155,10 @@ export default function BracketLomba() {
       return true;
     });
   }, [hadirList, kelasFilter]);
-
-  // (opsional) count per kategori buat badge
   const countK0 = useMemo(
     () => hadirList.filter((p) => Number(p.kelas) === 0).length,
     [hadirList]
   );
-
   const countK16 = useMemo(
     () =>
       hadirList.filter((p) => {
@@ -134,7 +190,7 @@ export default function BracketLomba() {
     [lombaList]
   );
 
-  // ===== modal hapus (pakai state target) =====
+  // ===== modal hapus =====
   const askDelete = (rowData) => {
     setTarget({ id: rowData.id, nama: rowData.nama || "Tanpa nama" });
     setOpenConfirm(true);
@@ -172,7 +228,11 @@ export default function BracketLomba() {
         pesertaIds: [],
         rounds: [], // [{ matches: [] }]
         currentRound: 0,
-        byes: [], // penerima BYE ronde berjalan
+        byes: [], // tetap ada utk kompat
+        mode, // "individual" | "team"
+        groupSize, // individu: 2..5
+        teamSize, // tim: 2 | 3
+        format, // "elimination" | "single"
       });
       setNamaLomba("");
       setActiveId(ref.id);
@@ -190,15 +250,104 @@ export default function BracketLomba() {
 
     try {
       setSaving(true);
-      const shuffled = shuffle(selectedIds); // Round 1 diacak
-      const { matches, byes } = pairIntoMatchesAvoidConsecutive(shuffled, []);
-      await updateDoc(doc(db, "lomba", active.id), {
-        pesertaIds: selectedIds,
-        rounds: [{ matches }], // anti nested array
-        byes, // BYE ronde 1 (dipakai sekali saat advance)
-        status: "ongoing",
-        currentRound: 0,
-      });
+
+      // ===== FORMAT: SEKALI MAIN (no rounds) =====
+      if (format === "single") {
+        if (mode === "team") {
+          const size = Math.min(Math.max(teamSize, 2), 3);
+          const shuffled = shuffle(selectedIds);
+          const teams = chunkTeams(shuffled, size);
+
+          // tiap tim minimal 2 anggota
+          if (teams.some((t) => t.length < 2))
+            return alert(
+              "Jumlah peserta tidak cocok untuk ukuran tim. Tiap tim harus 2–3 orang."
+            );
+          if (teams.length < 2)
+            return alert("Minimal perlu 2 tim untuk memulai.");
+
+          // 1 match, banyak tim
+          const match = {
+            teams: teams.map((t) => ({ members: t })),
+            winnerTeam: null,
+          };
+
+          await updateDoc(doc(db, "lomba", active.id), {
+            pesertaIds: selectedIds,
+            rounds: [{ matches: [match] }],
+            byes: [],
+            status: "ongoing",
+            currentRound: 0,
+            mode: "team",
+            teamSize: size,
+            format: "single",
+          });
+        } else {
+          // individu: satu match berisi semua peserta
+          const shuffled = shuffle(selectedIds);
+          const match = {
+            ids: shuffled,
+            winnerId: null,
+          };
+
+          await updateDoc(doc(db, "lomba", active.id), {
+            pesertaIds: selectedIds,
+            rounds: [{ matches: [match] }],
+            byes: [],
+            status: "ongoing",
+            currentRound: 0,
+            mode: "individual",
+            groupSize, // simpan untuk referensi aja
+            format: "single",
+          });
+        }
+
+        setSelectedPeserta({});
+        return;
+      }
+
+      // ===== FORMAT: ELIMINASI (rounds biasa) =====
+      if (mode === "team") {
+        const size = Math.min(Math.max(teamSize, 2), 3);
+        const shuffled = shuffle(selectedIds);
+        const teams = chunkTeams(shuffled, size);
+
+        if (teams.some((t) => t.length < 2))
+          return alert(
+            "Jumlah peserta tidak cocok untuk ukuran tim. Tiap tim harus 2–3 orang."
+          );
+        if (teams.length < 2)
+          return alert("Minimal perlu 2 tim untuk memulai.");
+
+        const matches = makeMatchesTeams(teams);
+
+        await updateDoc(doc(db, "lomba", active.id), {
+          pesertaIds: selectedIds,
+          rounds: [{ matches }],
+          byes: [],
+          status: "ongoing",
+          currentRound: 0,
+          mode: "team",
+          teamSize: size,
+          format: "elimination",
+        });
+      } else {
+        const size = Math.min(Math.max(groupSize, 2), 5);
+        const shuffled = shuffle(selectedIds);
+        const matches = makeMatchesFFA(shuffle(shuffled), size);
+
+        await updateDoc(doc(db, "lomba", active.id), {
+          pesertaIds: selectedIds,
+          rounds: [{ matches }],
+          byes: [],
+          status: "ongoing",
+          currentRound: 0,
+          mode: "individual",
+          groupSize: size,
+          format: "elimination",
+        });
+      }
+
       setSelectedPeserta({});
     } catch (e) {
       alert("Gagal generate bracket: " + e.message);
@@ -207,7 +356,7 @@ export default function BracketLomba() {
     }
   }
 
-  async function setWinner(matchIndex, winnerId) {
+  async function setWinner(matchIndex, payload) {
     if (!active) return;
     const r = active.currentRound || 0;
     const rounds = active.rounds
@@ -215,7 +364,16 @@ export default function BracketLomba() {
       : [];
     if (!rounds[r]?.matches) return;
 
-    rounds[r].matches[matchIndex].winnerId = winnerId;
+    const m = rounds[r].matches[matchIndex];
+
+    if (Array.isArray(m?.teams)) {
+      // payload = teamIndex (0..N-1)
+      rounds[r].matches[matchIndex].winnerTeam = payload;
+    } else {
+      // payload = winnerId
+      rounds[r].matches[matchIndex].winnerId = payload;
+    }
+
     try {
       await updateDoc(doc(db, "lomba", active.id), { rounds });
     } catch (e) {
@@ -228,15 +386,14 @@ export default function BracketLomba() {
     const r = active.currentRound || 0;
     const curr = active.rounds?.[r]?.matches || [];
 
-    if (!curr.every((m) => m.winnerId)) {
-      return alert("Masih ada match tanpa pemenang.");
-    }
+    // FORMAT: SEKALI MAIN → cukup validasi pemenang, lalu selesai
+    if ((active.format || format) === "single") {
+      const m = curr[0];
+      const hasWinner = Array.isArray(m?.teams)
+        ? m.winnerTeam !== null && m.winnerTeam !== undefined
+        : !!m.winnerId;
 
-    // pemenang ronde ini + BYE ronde ini (BYE efek 1 ronde doang)
-    const winners = curr.map((m) => m.winnerId);
-    const pool = [...winners, ...(active.byes || [])];
-
-    if (pool.length === 1) {
+      if (!hasWinner) return alert("Pilih pemenang dulu.");
       await updateDoc(doc(db, "lomba", active.id), {
         status: "finished",
         byes: [],
@@ -244,19 +401,63 @@ export default function BracketLomba() {
       return;
     }
 
-    // ronde berikutnya: hindari BYE beruntun kalau bisa
-    const { matches, byes } = pairIntoMatchesAvoidConsecutive(
-      pool,
-      active.byes || []
+    // FORMAT: ELIMINASI (round berikutnya)
+    // validasi semua match punya pemenang
+    const allDone = curr.every((m) =>
+      Array.isArray(m?.teams)
+        ? m.winnerTeam !== null && m.winnerTeam !== undefined
+        : !!m.winnerId
     );
-    const rounds = JSON.parse(JSON.stringify(active.rounds || []));
-    rounds.push({ matches });
+    if (!allDone) return alert("Masih ada match tanpa pemenang.");
 
-    await updateDoc(doc(db, "lomba", active.id), {
-      rounds,
-      currentRound: r + 1,
-      byes, // simpan BYE ronde berikutnya (dipakai sekali lagi)
-    });
+    if ((active.mode || mode) === "team") {
+      // kumpulkan tim pemenang
+      const winnersTeams = curr.map((m) => {
+        const idx = m.winnerTeam; // 0/1 (atau 0 untuk BYE)
+        const teamObj = m.teams?.[idx];
+        return getTeamMembers(teamObj);
+      });
+
+      if (winnersTeams.length <= 1) {
+        await updateDoc(doc(db, "lomba", active.id), {
+          status: "finished",
+          byes: [],
+        });
+        return;
+      }
+
+      const pool = shuffle(winnersTeams);
+      const nextMatches = makeMatchesTeams(pool);
+      const rounds = JSON.parse(JSON.stringify(active.rounds || []));
+      rounds.push({ matches: nextMatches });
+
+      await updateDoc(doc(db, "lomba", active.id), {
+        rounds,
+        currentRound: r + 1,
+        byes: [],
+      });
+    } else {
+      // individu/FFA
+      const winners = curr.map((m) => m.winnerId);
+      if (winners.length <= 1) {
+        await updateDoc(doc(db, "lomba", active.id), {
+          status: "finished",
+          byes: [],
+        });
+        return;
+      }
+
+      const size = Math.min(Math.max(active.groupSize || groupSize, 2), 5);
+      const nextMatches = makeMatchesFFA(shuffle(winners), size);
+      const rounds = JSON.parse(JSON.stringify(active.rounds || []));
+      rounds.push({ matches: nextMatches });
+
+      await updateDoc(doc(db, "lomba", active.id), {
+        rounds,
+        currentRound: r + 1,
+        byes: [],
+      });
+    }
   }
 
   async function exportActiveLombaPdf() {
@@ -286,19 +487,6 @@ export default function BracketLomba() {
     doc.text(`Status: ${active.status}`, marginX, y);
     y += 16;
 
-    // BYE info (kalau ada)
-    if (Array.isArray(active.byes) && active.byes.length > 0) {
-      doc.setFontSize(10);
-      doc.text(
-        `Peserta BYE (auto lolos di ronde berjalan): ${active.byes
-          .map(formatName)
-          .join(", ")}`,
-        marginX,
-        y
-      );
-      y += 14;
-    }
-
     // Tabel per ronde
     const rounds = Array.isArray(active.rounds) ? active.rounds : [];
     if (!rounds.length) {
@@ -313,29 +501,48 @@ export default function BracketLomba() {
         doc.text(`Round ${r + 1}`, marginX, y);
         y += 6;
 
-        const rows = (round.matches || []).map((m, i) => [
-          i + 1,
-          formatName(m.aId),
-          formatName(m.bId),
-          m.winnerId ? formatName(m.winnerId) : "—",
-        ]);
+        const rows = (round.matches || []).map((m, i) => {
+          if (Array.isArray(m?.teams)) {
+            // mode tim — bisa >2 tim
+            const teamsText = m.teams
+              .map((t, idx) => {
+                const names = getTeamMembers(t).map(formatName).join(", ");
+                return `Tim ${idx + 1}: ${names}`;
+              })
+              .join("  •  ");
+            let winnerText = "—";
+            if (typeof m.winnerTeam === "number") {
+              const winNames = getTeamMembers(m.teams[m.winnerTeam])
+                .map(formatName)
+                .join(", ");
+              winnerText = winNames || `Tim ${m.winnerTeam + 1}`;
+            }
+            return [i + 1, teamsText, winnerText];
+          } else {
+            // mode individu/FFA
+            const parts =
+              Array.isArray(m.ids) && m.ids.length
+                ? m.ids
+                : [m.aId, m.bId].filter(Boolean);
+            const pesertaText = parts.map((id) => formatName(id)).join(" • ");
+            const winnerText = m.winnerId ? formatName(m.winnerId) : "—";
+            return [i + 1, pesertaText, winnerText];
+          }
+        });
 
         autoTable(doc, {
           startY: y + 8,
-          head: [["#", "Peserta A", "Peserta B", "Pemenang"]],
+          head: [["#", "Peserta/Tim", "Pemenang"]],
           body: rows,
           styles: { fontSize: 10, cellPadding: 6, overflow: "linebreak" },
-          headStyles: { fillColor: [30, 64, 175] }, // boleh dihapus kalau mau hitam putih
+          headStyles: { fillColor: [30, 64, 175] },
           margin: { left: marginX, right: marginX },
           tableWidth: "auto",
-          didDrawPage: (data) => {},
         });
 
-        // update y setelah tabel
         // @ts-ignore
         y = doc.lastAutoTable.finalY;
 
-        // page break kalau butuh
         if (r < rounds.length - 1 && y > 720) {
           doc.addPage();
           y = 50;
@@ -343,12 +550,20 @@ export default function BracketLomba() {
       }
     }
 
-    // Juara (kalau sudah ada)
+    // Juara
     const lastRound = rounds[rounds.length - 1];
     const lastMatch = lastRound?.matches?.[0];
-    const champion = lastMatch?.winnerId
-      ? formatName(lastMatch.winnerId)
-      : null;
+    let champion = "—";
+    if (Array.isArray(lastMatch?.teams)) {
+      if (typeof lastMatch.winnerTeam === "number") {
+        const names = getTeamMembers(lastMatch.teams[lastMatch.winnerTeam])
+          .map(formatName)
+          .join(", ");
+        champion = names || `Tim ${lastMatch.winnerTeam + 1}`;
+      }
+    } else if (lastMatch?.winnerId) {
+      champion = formatName(lastMatch.winnerId);
+    }
 
     y += 20;
     doc.setFont("helvetica", "bold");
@@ -357,20 +572,14 @@ export default function BracketLomba() {
     y += 16;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(11);
-    doc.text(
-      `Juara: ${
-        champion || (active.status === "finished" ? "—" : "Belum selesai")
-      }`,
-      marginX,
-      y
-    );
+    doc.text(`Juara: ${champion}`, marginX, y);
 
-    // Simpan file
     const safeName = (active.nama || "lomba").replace(/[^\w\-]+/g, "_");
     doc.save(`Rekap_${safeName}.pdf`);
   }
 
-  // ===== UI =====
+  /* ================= UI ================= */
+
   return (
     <>
       <Head>
@@ -458,7 +667,7 @@ export default function BracketLomba() {
                 Aktif: <b>{active.nama}</b> — Status: <b>{active.status}</b>
               </span>
 
-              {/* Tombol hapus lomba aktif -> pakai active (BUKAN row) */}
+              {/* Tombol hapus lomba aktif */}
               <button
                 onClick={() => askDelete(active)}
                 className="sm:ml-auto bg-red-500 hover:bg-red-600 text-white p-2 rounded inline-flex items-center gap-2"
@@ -491,7 +700,91 @@ export default function BracketLomba() {
               Pilih Peserta (yang hadir)
             </h3>
 
-            {/* Segmented filter */}
+            {/* Mode: Individu / Tim */}
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              <span className="text-sm text-blue-900/80">Mode:</span>
+              {["individual", "team"].map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setMode(m)}
+                  className={`px-3 py-1.5 rounded-full text-sm border ${
+                    mode === m
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "bg-white text-blue-700 border-blue-200 hover:bg-blue-50"
+                  }`}
+                >
+                  {m === "individual" ? "Individu" : "Tim"}
+                </button>
+              ))}
+            </div>
+
+            {/* Format: Eliminasi / Sekali Main */}
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <span className="text-sm text-blue-900/80">Format:</span>
+              {["elimination", "single"].map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFormat(f)}
+                  className={`px-3 py-1.5 rounded-full text-sm border ${
+                    format === f
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "bg-white text-blue-700 border-blue-200 hover:bg-blue-50"
+                  }`}
+                >
+                  {f === "elimination" ? "Eliminasi" : "Sekali Main"}
+                </button>
+              ))}
+            </div>
+
+            {/* Ukuran (tergantung mode) */}
+            {mode === "individual" ? (
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <span className="text-sm text-blue-900/80">Jumlah:</span>
+                {[2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => setGroupSize(n)}
+                    className={`px-3 py-1.5 rounded-full text-sm border ${
+                      groupSize === n
+                        ? "bg-blue-600 text-white border-blue-600"
+                        : "bg-white text-blue-700 border-blue-200 hover:bg-blue-50"
+                    }`}
+                  >
+                    {n} orang
+                  </button>
+                ))}
+                <span className="text-xs text-blue-900/60">
+                  {format === "single"
+                    ? "(abaikan, semua peserta jadi 1 match)"
+                    : "(dipakai saat Generate)"}
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <span className="text-sm text-blue-900/80">Ukuran tim:</span>
+                {[2, 3].map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => setTeamSize(n)}
+                    className={`px-3 py-1.5 rounded-full text-sm border ${
+                      teamSize === n
+                        ? "bg-blue-600 text-white border-blue-600"
+                        : "bg-white text-blue-700 border-blue-200 hover:bg-blue-50"
+                    }`}
+                  >
+                    {n} orang
+                  </button>
+                ))}
+                <span className="text-xs text-blue-900/60">
+                  {format === "single"
+                    ? "(tetap dipakai untuk bikin tim, tapi semua tim masuk 1 match)"
+                    : "(dipakai saat Generate)"}
+                </span>
+              </div>
+            )}
+
+            {/* Segmented filter kelas */}
+            <span className="text-sm text-blue-900/80">Pilih Peserta:</span>
             <div className="flex flex-wrap gap-2 mb-3">
               <button
                 onClick={() => setKelasFilter("k0")}
@@ -576,75 +869,119 @@ export default function BracketLomba() {
               {active.nama} — Bracket
             </h3>
 
-            {Array.isArray(active.byes) && active.byes.length > 0 && (
-              <div className="text-xs text-blue-900/70 mb-2">
-                Auto-lolos (BYE):{" "}
-                {active.byes
-                  .map((id) => pesertaMap.get(id)?.nama || id)
-                  .join(", ")}
-              </div>
-            )}
-
             {active.rounds?.length ? (
               <div className="overflow-x-auto">
                 <div className="flex gap-3 sm:gap-6 min-w-max">
                   {active.rounds.map((round, rIdx) => (
                     <div key={rIdx} className="min-w-[220px] sm:min-w-[260px]">
                       <div className="text-sm font-semibold mb-2">
-                        Round {rIdx + 1}
+                        {active.format === "single"
+                          ? "Sekali Main"
+                          : `Round ${rIdx + 1}`}
                         {active.currentRound === rIdx &&
                         active.status !== "finished"
                           ? " (Current)"
                           : ""}
                       </div>
+
                       <div className="flex flex-col gap-2">
                         {(round.matches || []).map((m, i) => {
-                          const a = pesertaMap.get(m.aId);
-                          const b = pesertaMap.get(m.bId);
-                          const aName = a?.nama || m.aId;
-                          const bName = b?.nama || m.bId;
                           const isCurrent =
                             active.currentRound === rIdx &&
                             active.status !== "finished";
+
+                          // MODE TIM (bisa banyak tim sekaligus)
+                          if (Array.isArray(m?.teams)) {
+                            const win = m.winnerTeam;
+
+                            return (
+                              <div
+                                key={i}
+                                className="bg-blue-50 border border-blue-200 rounded-lg p-3"
+                              >
+                                <div className="flex flex-col gap-1">
+                                  {m.teams.map((t, idx) => {
+                                    const names = getTeamMembers(t).map(
+                                      (id) => pesertaMap.get(id)?.nama || id
+                                    );
+                                    const isWin = win === idx;
+                                    return (
+                                      <div
+                                        key={idx}
+                                        className={`px-2 py-1 rounded text-sm ${
+                                          isWin
+                                            ? "bg-green-500 font-semibold"
+                                            : ""
+                                        }`}
+                                      >
+                                        {`Tim ${idx + 1}: ${names.join(", ")}`}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+
+                                {isCurrent && m.teams.length > 1 && (
+                                  <div className="flex flex-wrap gap-2 mt-2">
+                                    {m.teams.map((_, idx) => (
+                                      <button
+                                        key={idx}
+                                        onClick={() => setWinner(i, idx)}
+                                        className="flex-1 min-w-[120px] bg-yellow-200 hover:bg-yellow-400 text-xs sm:text-sm px-2 py-1 rounded"
+                                      >
+                                        Menang: Tim {idx + 1}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+
+                          // MODE INDIVIDU / FFA (m.ids bisa >2)
+                          const participants =
+                            Array.isArray(m.ids) && m.ids.length
+                              ? m.ids
+                              : [m.aId, m.bId].filter(Boolean);
 
                           return (
                             <div
                               key={i}
                               className="bg-blue-50 border border-blue-200 rounded-lg p-3"
                             >
-                              <div
-                                className={`px-2 py-1 rounded text-sm ${
-                                  m.winnerId === m.aId
-                                    ? "bg-green-500 font-semibold"
-                                    : ""
-                                }`}
-                              >
-                                {aName}
-                              </div>
-                              <div
-                                className={`px-2 py-1 rounded mt-1 text-sm ${
-                                  m.winnerId === m.bId
-                                    ? "bg-green-500 font-semibold"
-                                    : ""
-                                }`}
-                              >
-                                {bName}
+                              <div className="flex flex-col gap-1">
+                                {participants.map((pid, idx) => {
+                                  const name = pesertaMap.get(pid)?.nama || pid;
+                                  const isWinner = m.winnerId === pid;
+                                  return (
+                                    <div
+                                      key={pid || idx}
+                                      className={`px-2 py-1 rounded text-sm ${
+                                        isWinner
+                                          ? "bg-green-500 font-semibold"
+                                          : ""
+                                      }`}
+                                    >
+                                      {name}
+                                    </div>
+                                  );
+                                })}
                               </div>
 
                               {isCurrent && (
-                                <div className="flex gap-2 mt-2">
-                                  <button
-                                    onClick={() => setWinner(i, m.aId)}
-                                    className="flex-1 bg-yellow-200 hover:bg-yellow-400 text-xs sm:text-sm px-2 py-1 rounded"
-                                  >
-                                    Winner: {aName}
-                                  </button>
-                                  <button
-                                    onClick={() => setWinner(i, m.bId)}
-                                    className="flex-1 bg-yellow-200 hover:bg-yellow-400 text-xs sm:text-sm px-2 py-1 rounded"
-                                  >
-                                    Winner: {bName}
-                                  </button>
+                                <div className="flex flex-wrap gap-2 mt-2">
+                                  {participants.map((pid, idx) => {
+                                    const name =
+                                      pesertaMap.get(pid)?.nama || pid;
+                                    return (
+                                      <button
+                                        key={pid || idx}
+                                        onClick={() => setWinner(i, pid)}
+                                        className="flex-1 min-w-[120px] bg-yellow-200 hover:bg-yellow-400 text-xs sm:text-sm px-2 py-1 rounded"
+                                      >
+                                        Winner: {name}
+                                      </button>
+                                    );
+                                  })}
                                 </div>
                               )}
                             </div>
@@ -654,6 +991,7 @@ export default function BracketLomba() {
                     </div>
                   ))}
                 </div>
+
                 <div className="mt-3 sm:mt-4 flex flex-col sm:flex-row gap-2">
                   {active.status === "finished" ? (
                     <>
@@ -663,12 +1001,25 @@ export default function BracketLomba() {
                           const lastRound =
                             active.rounds[active.rounds.length - 1];
                           const lastMatch = lastRound?.matches?.[0];
-                          const champ = pesertaMap.get(lastMatch?.winnerId);
-                          return champ?.nama || lastMatch?.winnerId || "—";
+
+                          if (Array.isArray(lastMatch?.teams)) {
+                            if (typeof lastMatch.winnerTeam === "number") {
+                              const names = getTeamMembers(
+                                lastMatch.teams[lastMatch.winnerTeam]
+                              )
+                                .map((id) => pesertaMap.get(id)?.nama || id)
+                                .join(", ");
+                              return names || `Tim ${lastMatch.winnerTeam + 1}`;
+                            }
+                            return "—";
+                          } else {
+                            const champ = pesertaMap.get(lastMatch?.winnerId);
+                            return champ?.nama || lastMatch?.winnerId || "—";
+                          }
                         })()}
                       </div>
 
-                      {/* 👉 Export PDF cuma muncul kalau status finished */}
+                      {/* Export PDF hanya saat finished */}
                       <button
                         onClick={exportActiveLombaPdf}
                         className="bg-gray-800 hover:bg-black text-white px-4 py-2 rounded-lg"
@@ -681,7 +1032,9 @@ export default function BracketLomba() {
                       onClick={advanceRound}
                       className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg"
                     >
-                      Lanjut ke Round Berikutnya
+                      {(active.format || format) === "single"
+                        ? "Selesaikan Lomba"
+                        : "Lanjut ke Round Berikutnya"}
                     </button>
                   )}
                 </div>
