@@ -597,7 +597,7 @@ export default function BracketLomba() {
               />
             )}
             <p className="mt-2 text-[11px] text-ink-500 text-center">
-              K1–6 ({counts.k1to6}) · K7–9 ({counts.k7to9}) · K10–12 ({counts.k10to12}) · Kuliah ({counts.kuliah}) · Ibu/Bapak ({counts.ibubapak})
+              K1–6 ({counts.k1to6}) · K7–9 ({counts.k7to9}) · K10–12 ({counts.k10to12}) · Kuliah/Kerja ({counts.kuliah}) · Ibu/Bapak ({counts.ibubapak})
             </p>
           </div>
         )}

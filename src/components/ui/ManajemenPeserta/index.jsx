@@ -21,7 +21,7 @@ function useDebouncedValue(value, delay = 400) {
 const UMUR_OPTIONS = Array.from({ length: 100 }, (_, index) => index + 1);
 const KELAS_OPTIONS = [
   ...Array.from({ length: 12 }, (_, index) => String(index + 1)),
-  "kuliah",
+  "kuliah/kerja",
   "ibu/bapak",
 ];
 
@@ -109,7 +109,7 @@ export default function ManajemenPeserta() {
     { key: "k1to6", label: "Kelas 1–6",   tone: "brand" },
     { key: "k7to9", label: "Kelas 7–9",   tone: "info" },
     { key: "k10to12", label: "Kelas 10–12", tone: "purple" },
-    { key: "kuliah", label: "Kuliah",     tone: "success" },
+    { key: "kuliah", label: "Kuliah/Kerja", tone: "success" },
     { key: "ibubapak", label: "Ibu/Bapak", tone: "neutral" },
   ];
 
@@ -172,8 +172,8 @@ export default function ManajemenPeserta() {
                 <option value="" disabled>Pilih kelas</option>
                 {KELAS_OPTIONS.map((kelas) => (
                   <option key={kelas} value={kelas}>
-                    {kelas === "kuliah"
-                      ? "Kuliah"
+                    {kelas === "kuliah/kerja" || kelas === "kuliah"
+                      ? "Kuliah/Kerja"
                       : kelas === "ibu/bapak"
                         ? "Ibu/Bapak"
                         : `Kelas ${kelas}`}

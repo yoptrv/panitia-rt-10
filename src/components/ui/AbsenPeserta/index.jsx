@@ -32,7 +32,7 @@ export default function AbsenPeserta() {
     if (nq === "k1-6" || nq === "1-6") return matchesKelasFilter(row.kelas, "k1to6");
     if (nq === "k7-9" || nq === "7-9") return matchesKelasFilter(row.kelas, "k7to9");
     if (nq === "k10-12" || nq === "10-12") return matchesKelasFilter(row.kelas, "k10to12");
-    if (nq === "kuliah") return matchesKelasFilter(row.kelas, "kuliah");
+    if (nq === "kuliah" || nq === "kuliah/kerja" || nq === "kuliah-kerja" || nq === "kuliah kerja") return matchesKelasFilter(row.kelas, "kuliah");
     if (nq === "ibu/bapak" || nq === "ibu-bapak" || nq === "ibu bapak") return matchesKelasFilter(row.kelas, "ibubapak");
     return false;
   };
@@ -50,7 +50,7 @@ export default function AbsenPeserta() {
     { key: "k1to6", label: "Kelas 1–6", data: kelas1to6, tone: "brand" },
     { key: "k7to9", label: "Kelas 7–9", data: kelas7to9, tone: "info" },
     { key: "k10to12", label: "Kelas 10–12", data: kelas10to12, tone: "purple" },
-    { key: "kuliah", label: "Kuliah", data: kuliah, tone: "success" },
+    { key: "kuliah", label: "Kuliah/Kerja", data: kuliah, tone: "success" },
     { key: "ibubapak", label: "Ibu/Bapak", data: ibubapak, tone: "neutral" },
   ];
 
@@ -67,7 +67,7 @@ export default function AbsenPeserta() {
         <PageHeader
           eyebrow="Acara"
           title="Absen Peserta"
-          subtitle="Tap untuk toggle hadir. Pencarian bisa pakai nama, angka kelas, atau preset k1-6 / k7-9 / k10-12 / kuliah / ibu/bapak."
+          subtitle="Tap untuk toggle hadir. Pencarian bisa pakai nama, angka kelas, atau preset k1-6 / k7-9 / k10-12 / kuliah/kerja / ibu/bapak."
           trailing={
             <StatusBadge tone="success" size="lg">
               <FaUserCheck size={14} /> {totalHadir}/{peserta.length} hadir
@@ -78,12 +78,12 @@ export default function AbsenPeserta() {
         {/* Search */}
         <div className="mb-6">
           <Field
-            placeholder="Cari nama atau ketik preset: 3, k1-6, k7-9, k10-12, kuliah, ibu/bapak"
+            placeholder="Cari nama atau ketik preset: 3, k1-6, k7-9, k10-12, kuliah/kerja, ibu/bapak"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
           <p className="mt-1.5 text-xs text-ink-500">
-            Tip: angka = filter kelas, "k1-6/k7-9/k10-12/kuliah/ibu-bapak" = preset.
+            Tip: angka = filter kelas, "k1-6/k7-9/k10-12/kuliah/kerja/ibu-bapak" = preset.
           </p>
         </div>
 

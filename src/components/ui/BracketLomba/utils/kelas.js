@@ -2,12 +2,12 @@ const KELAS_GROUPS = [
   { key: "k1to6", label: "Kelas 1–6" },
   { key: "k7to9", label: "Kelas 7–9" },
   { key: "k10to12", label: "Kelas 10–12" },
-  { key: "kuliah", label: "Kuliah" },
+  { key: "kuliah", label: "Kuliah/Kerja" },
   { key: "ibubapak", label: "Ibu/Bapak" },
 ];
 
 function normalizeKelas(kelas) {
-  return (kelas ?? "").toString().trim().toLowerCase();
+  return (kelas ?? "").toString().trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 function getKelasGroup(kelas) {
@@ -20,7 +20,9 @@ function getKelasGroup(kelas) {
     if (numeric >= 10 && numeric <= 12) return "k10to12";
   }
 
-  if (normalized === "kuliah") return "kuliah";
+  if (normalized === "kuliah" || normalized === "kuliah/kerja" || normalized === "kuliah-kerja" || normalized === "kuliah kerja") {
+    return "kuliah";
+  }
   if (normalized === "ibu/bapak" || normalized === "ibu-bapak" || normalized === "ibu bapak") {
     return "ibubapak";
   }
