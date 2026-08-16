@@ -2,15 +2,21 @@ import { useEffect } from "react";
 import { useRouter } from "next/router";
 import { useAuth } from "@/context/authContext";
 
-export default function ProtectedRoute({ children }) {
+export default function ProtectedRoute({ children, adminOnly = false }) {
   const router = useRouter();
-  const { user, loading } = useAuth();
+  const { user, loading, isAdmin } = useAuth();
 
   useEffect(() => {
     if (!loading && !user) {
       router.push("/auth/login");
     }
   }, [loading, user, router]);
+
+  useEffect(() => {
+    if (!loading && user && adminOnly && !isAdmin) {
+      router.replace("/dashboard");
+    }
+  }, [adminOnly, isAdmin, loading, router, user]);
 
   if (loading) {
     return (
@@ -21,6 +27,10 @@ export default function ProtectedRoute({ children }) {
   }
 
   if (!user) {
+    return null;
+  }
+
+  if (adminOnly && !isAdmin) {
     return null;
   }
 

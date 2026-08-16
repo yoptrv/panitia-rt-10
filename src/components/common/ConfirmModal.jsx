@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Button } from "@/components/ui/Primitives";
 
 export default function ConfirmModal({
   open,
@@ -8,9 +9,8 @@ export default function ConfirmModal({
   cancelText = "Batal",
   onConfirm,
   onClose,
-  danger = false, // true = tombol confirm merah
+  danger = false,
 }) {
-  // Tutup pakai ESC
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => e.key === "Escape" && onClose?.();
@@ -22,54 +22,28 @@ export default function ConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-[999] flex items-center justify-center"
+      className="fixed inset-0 z-[999] flex items-center justify-center p-4 animate-fadeIn"
       aria-modal="true"
       role="dialog"
-      onClick={onClose} // klik backdrop = close
+      onClick={onClose}
     >
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/50" />
-
-      {/* Dialog */}
+      <div className="absolute inset-0 bg-ink-900/50" />
       <div
-        className="relative bg-white w-[92%] max-w-sm rounded-2xl shadow-xl p-5 animate-[fadeIn_.15s_ease]"
-        onClick={(e) => e.stopPropagation()} // biar klik isi nggak nutup
+        className="relative bg-white w-full max-w-sm rounded-xl shadow-pop p-5 animate-scaleIn"
+        onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="text-lg font-semibold mb-2">{title}</h3>
-        <p className="text-sm text-gray-600 mb-4">{description}</p>
+        <h3 className="text-base font-semibold text-ink-900 mb-1.5">{title}</h3>
+        <p className="text-sm text-ink-600 mb-5">{description}</p>
 
         <div className="flex justify-end gap-2">
-          <button
-            className="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-800"
-            onClick={onClose}
-          >
+          <Button variant="secondary" onClick={onClose}>
             {cancelText}
-          </button>
-          <button
-            className={`px-4 py-2 rounded-lg text-white ${
-              danger
-                ? "bg-red-600 hover:bg-red-700"
-                : "bg-blue-600 hover:bg-blue-700"
-            }`}
-            onClick={onConfirm}
-          >
+          </Button>
+          <Button variant={danger ? "danger" : "primary"} onClick={onConfirm}>
             {confirmText}
-          </button>
+          </Button>
         </div>
       </div>
-
-      <style jsx global>{`
-        @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(6px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-      `}</style>
     </div>
   );
 }

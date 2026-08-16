@@ -1,0 +1,56 @@
+rules_version = '2';
+
+// ============================================================
+//  Firestore Security Rules — Panitia RT
+//  Skenario: Internal RT. Login dibuat manual oleh admin.
+//  Asumsi: Siapapun yang sudah sign-in adalah panitia terpercaya.
+//  Untuk hardening lebih lanjut, tambahkan field `role` di users
+//  dan validasi di rule.
+// ============================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: cek login
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email == "dio@katar10.com";
+    }
+
+    // Users — hanya bisa baca data sendiri, hanya bisa tulis data sendiri.
+    // Admin (yang bikin akun) diasumsikan sign-in via Firebase Auth.
+    match /users/{userId} {
+      allow read:  if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if (isAdmin() && request.resource.data.uid == userId)
+        || (isSignedIn() && request.auth.uid == userId && request.resource.data.uid == userId);
+      allow update, delete: if isAdmin();
+    }
+
+    // Peserta lomba — CRUD hanya untuk yang sign-in.
+    match /peserta/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // Hadiah (termasuk receipt URL/path) — CRUD signed-in only.
+    match /hadiah/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // Lomba / bracket
+    match /lomba/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // Rundown acara
+    match /rundown/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // Default: deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

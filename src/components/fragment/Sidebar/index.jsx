@@ -1,53 +1,25 @@
 import React from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { MdDashboard, MdPeopleAlt } from "react-icons/md";
 import { IoCalendarOutline, IoLockClosedOutline } from "react-icons/io5";
 import { CiGift } from "react-icons/ci";
 import { PiBracketsCurly } from "react-icons/pi";
 
+const MENU = [
+  { type: "item", name: "Dashboard",         key: "dashboard",        icon: MdDashboard },
+  { type: "group", label: "Acara" },
+  { type: "item", name: "Manajemen Peserta", key: "manajemenPeserta", icon: MdPeopleAlt },
+  { type: "item", name: "Absen Peserta",     key: "absenPeserta",     icon: MdPeopleAlt },
+  { type: "item", name: "Rundown Acara",     key: "rundownAcara",     icon: IoCalendarOutline },
+  { type: "item", name: "Bracket Lomba",     key: "bracketLomba",     icon: PiBracketsCurly },
+  { type: "group", label: "Hadiah" },
+  { type: "item", name: "Daftar Hadiah",     key: "daftarHadiah",     icon: CiGift },
+  { type: "group", label: "Pengaturan" },
+  { type: "item", name: "Edit Password",     key: "editProfile",      icon: IoLockClosedOutline },
+];
 
 export default function Sidebar({ onMenuClick, activeKey, isOpen, onClose }) {
-  const menu = [
-    { type: "item", name: "Dashboard", key: "dashboard", icon: MdDashboard },
-
-    { type: "divider", label: "Acara" },
-    {
-      type: "item",
-      name: "Manajemen Peserta",
-      key: "manajemenPeserta",
-      icon: MdPeopleAlt,
-    },
-    {
-      type: "item",
-      name: "Rundown Acara",
-      key: "rundownAcara",
-      icon: IoCalendarOutline,
-    },
-    {
-      type: "item",
-      name: "Absen Peserta",
-      key: "absenPeserta",
-      icon: MdPeopleAlt,
-    },
-    {
-      type: "item",
-      name: "Bracket Lomba",
-      key: "bracketLomba",
-      icon: PiBracketsCurly,
-    },
-
-    { type: "divider", label: "Hadiah" },
-    { type: "item", name: "Daftar Hadiah", key: "daftarHadiah", icon: CiGift },
-
-    { type: "divider", label: "Pengaturan" },
-    {
-      type: "item",
-      name: "Edit Password",
-      key: "editProfile",
-      icon: IoLockClosedOutline,
-    },
-  ];
-
   const Item = ({ item }) => {
     const isActive = activeKey === item.key;
     const Icon = item.icon;
@@ -57,59 +29,65 @@ export default function Sidebar({ onMenuClick, activeKey, isOpen, onClose }) {
           onMenuClick(item.key);
           onClose?.();
         }}
-        className={`group w-full text-left px-3 py-2 rounded-xl transition flex items-center gap-3
-          ${
-            isActive
-              ? "bg-white text-blue-900 font-semibold shadow-sm"
-              : "text-white/90 hover:bg-white/10 hover:text-white"
-          }
-        `}
+        className={`group w-full text-left px-3 py-2 rounded-lg flex items-center gap-3 transition-colors duration-150 ${
+          isActive
+            ? "bg-white text-brand-800 font-semibold shadow-card"
+            : "text-brand-100 hover:bg-white/10 hover:text-white"
+        }`}
         aria-current={isActive ? "page" : undefined}
       >
-        <span
-          className={`shrink-0 text-xl ${
-            isActive ? "text-blue-700" : "text-white/80 group-hover:text-white"
-          }`}
-        >
-          <Icon />
-        </span>
-        <span className="truncate">{item.name}</span>
+        <Icon
+          size={18}
+          className={`shrink-0 ${isActive ? "text-brand-700" : "text-brand-200 group-hover:text-white"}`}
+        />
+        <span className="truncate text-sm">{item.name}</span>
       </button>
     );
   };
 
-  const Divider = ({ label }) => (
-    <div className="px-3 pt-4 pb-2 text-[10px] uppercase tracking-wider text-white/60 select-none">
+  const Group = ({ label }) => (
+    <p className="px-3 pt-4 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-brand-300/70 select-none">
       {label}
-    </div>
+    </p>
   );
 
-const SidebarContent = () => (
-  <div className="h-full w-64 bg-blue-900 shadow-md border-r border-blue-800/40 flex flex-col">
-    <div className="h-[72px] w-full flex items-center gap-3 border-b border-blue-700 text-white px-4">
-      <Image
-        src="/katar.png"
-        alt="Logo RT 10"
-        width={40}
-        height={40}
-        className="brightness-0 invert scale-150"
-        style={{ maxWidth: "none", maxHeight: "none" }}
-      />
-      <span className="font-bold text-lg">HUT RI ke-80</span>
+  const SidebarContent = (
+    <div className="h-full w-64 bg-brand-900 flex flex-col">
+      <Link
+        href="#"
+        onClick={(e) => e.preventDefault()}
+        className="h-16 w-full flex items-center gap-3 border-b border-brand-800/60 text-white px-4"
+      >
+        <div className="h-9 w-9 rounded-lg bg-white/10 grid place-items-center">
+          <Image
+            src="/katar.png"
+            alt="Logo RT 10"
+            width={22}
+            height={22}
+            className="brightness-0 invert"
+          />
+        </div>
+        <div className="min-w-0">
+          <p className="font-semibold text-sm leading-tight">HUT RI ke-81</p>
+          <p className="text-[11px] text-brand-200 leading-tight">Panitia RT 10</p>
+        </div>
+      </Link>
+
+      <nav className="p-3 space-y-0.5 flex-1 overflow-y-auto">
+        {MENU.map((m, idx) =>
+          m.type === "group" ? (
+            <Group key={`g-${idx}`} label={m.label} />
+          ) : (
+            <Item key={m.key} item={m} />
+          )
+        )}
+      </nav>
+
+      <div className="p-3 text-[11px] text-brand-300/70 border-t border-brand-800/60">
+        v2.0 · Build {new Date().getFullYear()}. by DP
+      </div>
     </div>
-
-    <nav className="p-3 space-y-1.5 flex-1 overflow-y-auto">
-      {menu.map((m, idx) =>
-        m.type === "divider" ? (
-          <Divider key={`div-${idx}`} label={m.label} />
-        ) : (
-          <Item key={m.key} item={m} />
-        )
-      )}
-    </nav>
-  </div>
-);
-
+  );
 
   return (
     <>
@@ -120,23 +98,24 @@ const SidebarContent = () => (
         }`}
       >
         <div
-          className={`absolute inset-0 bg-black/40 transition-opacity ${
+          className={`absolute inset-0 bg-ink-900/50 transition-opacity duration-200 ${
             isOpen ? "opacity-100" : "opacity-0"
           }`}
           onClick={onClose}
+          aria-hidden
         />
         <div
-          className={`absolute inset-y-0 left-0 z-50 transition-transform duration-200 ${
+          className={`absolute inset-y-0 left-0 transition-transform duration-200 ease-out ${
             isOpen ? "translate-x-0" : "-translate-x-full"
           }`}
         >
-          <SidebarContent />
+          {SidebarContent}
         </div>
       </div>
 
       {/* DESKTOP STATIC */}
-      <aside className="hidden md:block sticky top-0 h-screen">
-        <SidebarContent />
+      <aside className="hidden md:block sticky top-0 h-screen shrink-0">
+        {SidebarContent}
       </aside>
     </>
   );

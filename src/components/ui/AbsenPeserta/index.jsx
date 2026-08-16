@@ -1,9 +1,11 @@
 import { useState, useEffect, useMemo } from "react";
 import { db } from "@/lib/firebase/init";
 import { collection, updateDoc, doc, onSnapshot } from "firebase/firestore";
-import { FaCheckSquare, FaRegSquare } from "react-icons/fa";
-import { IoClose } from "react-icons/io5";
+import { FaCheckSquare, FaRegSquare, FaUserCheck } from "react-icons/fa";
+import { HiOutlineSearch } from "react-icons/hi";
 import Head from "next/head";
+import { Field, Button, PageHeader, Section, EmptyState, StatusBadge } from "@/components/ui/Primitives";
+import { getKelasGroup, matchesKelasFilter } from "@/components/ui/BracketLomba/utils/kelas";
 
 export default function AbsenPeserta() {
   const [peserta, setPeserta] = useState([]);
@@ -20,228 +22,133 @@ export default function AbsenPeserta() {
     await updateDoc(doc(db, "peserta", id), { hadir: !status });
   };
 
-  // --- filter helper: nama / kelas / range preset ---
   const norm = (s) => (s ?? "").toString().trim().toLowerCase();
   const matchesQuery = (row, query) => {
     if (!query) return true;
     const nq = norm(query);
-
-    // match nama
     if (norm(row.nama).includes(nq)) return true;
-
-    // match kelas angka langsung (e.g. "3")
-    const k = Number(row.kelas);
     const numQ = Number(nq);
-    if (!Number.isNaN(numQ) && k === numQ) return true;
-
-    // preset: "k0", "k1-6", "k7-9"
-    if (nq === "k0") return k === 0;
-    if (nq === "k1-6") return k >= 1 && k <= 6;
-    if (nq === "k7-9") return k >= 7 && k <= 9;
-
-    // pola "x-y" (mis. "1-6")
-    const m = nq.match(/^(\d+)\s*-\s*(\d+)$/);
-    if (m) {
-      const a = Number(m[1]);
-      const b = Number(m[2]);
-      if (!Number.isNaN(a) && !Number.isNaN(b)) {
-        return k >= Math.min(a, b) && k <= Math.max(a, b);
-      }
-    }
+    if (!Number.isNaN(numQ) && String(row.kelas).trim() === String(numQ)) return true;
+    if (nq === "k1-6" || nq === "1-6") return matchesKelasFilter(row.kelas, "k1to6");
+    if (nq === "k7-9" || nq === "7-9") return matchesKelasFilter(row.kelas, "k7to9");
+    if (nq === "k10-12" || nq === "10-12") return matchesKelasFilter(row.kelas, "k10to12");
+    if (nq === "kuliah") return matchesKelasFilter(row.kelas, "kuliah");
+    if (nq === "ibu/bapak" || nq === "ibu-bapak" || nq === "ibu bapak") return matchesKelasFilter(row.kelas, "ibubapak");
     return false;
   };
 
-  // Terapkan filter global dulu, baru kelompokin (biar struktur tetap sama)
   const filtered = useMemo(
-    () => peserta.filter((p) => matchesQuery(p, q)),
-    [peserta, q]
+    () => peserta.filter((p) => matchesQuery(p, q)), [peserta, q]
   );
+  const kelas1to6 = useMemo(() => filtered.filter((p) => getKelasGroup(p.kelas) === "k1to6"), [filtered]);
+  const kelas7to9 = useMemo(() => filtered.filter((p) => getKelasGroup(p.kelas) === "k7to9"), [filtered]);
+  const kelas10to12 = useMemo(() => filtered.filter((p) => getKelasGroup(p.kelas) === "k10to12"), [filtered]);
+  const kuliah = useMemo(() => filtered.filter((p) => getKelasGroup(p.kelas) === "kuliah"), [filtered]);
+  const ibubapak = useMemo(() => filtered.filter((p) => getKelasGroup(p.kelas) === "ibubapak"), [filtered]);
 
-  // Kelompok kelas (dari hasil filter)
-  const kelas0 = useMemo(
-    () => filtered.filter((p) => Number(p.kelas) === 0),
-    [filtered]
-  );
-  const kelas1to6 = useMemo(
-    () => filtered.filter((p) => Number(p.kelas) >= 1 && Number(p.kelas) <= 6),
-    [filtered]
-  );
-  const kelas7to9 = useMemo(
-    () => filtered.filter((p) => Number(p.kelas) >= 7 && Number(p.kelas) <= 9),
-    [filtered]
-  );
+  const groups = [
+    { key: "k1to6", label: "Kelas 1–6", data: kelas1to6, tone: "brand" },
+    { key: "k7to9", label: "Kelas 7–9", data: kelas7to9, tone: "info" },
+    { key: "k10to12", label: "Kelas 10–12", data: kelas10to12, tone: "purple" },
+    { key: "kuliah", label: "Kuliah", data: kuliah, tone: "success" },
+    { key: "ibubapak", label: "Ibu/Bapak", data: ibubapak, tone: "neutral" },
+  ];
 
-  return (
-    <div className="bg-blue-100 p-3 sm:p-6 rounded-2xl shadow-lg max-w-screen-lg mx-auto w-full overflow-x-hidden pb-[calc(env(safe-area-inset-bottom)+8px)]">
-      <Head>
-        <title>Absensi | Panitia RT</title>
-        <meta
-          name="description"
-          content="Kelola data peserta lomba 17 Agustusan"
-        />
-      </Head>
+  const totalHadir = peserta.filter((p) => p.hadir).length;
 
-      <h2 className="text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight mb-3 sm:mb-4">
-        Absen Peserta
-      </h2>
-
-      {/* Search bar: full width di mobile, rapih di desktop */}
-      <div className="mb-4 sm:mb-6">
-        <div className="relative">
-          <input
-            type="text"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Cari nama atau kelas peserta..."
-            className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 pr-10 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-blue-400"
-            aria-label="Cari peserta"
-          />
-          {q && (
-            <button
-              onClick={() => setQ("")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-blue-50"
-              aria-label="Hapus pencarian"
-              title="Hapus"
-            >
-              <IoClose className="text-blue-800/70" size={18} />
-            </button>
-          )}
-        </div>
-        <p className="mt-1 text-[11px] sm:text-xs text-blue-900/60">
-          Tips: ketik angka kelas (mis. <b>3</b>) atau preset <b>k0</b>,{" "}
-          <b>k1-6</b>, <b>k7-9</b>.
-        </p>
-      </div>
-
-      <Section title="Kelas 0">
-        <ResponsiveList
-          data={kelas0}
-          toggleHadir={toggleHadir}
-          tableId="tbl-k0"
-        />
-      </Section>
-
-      <Section title="Kelas 1 - 6">
-        <ResponsiveList
-          data={kelas1to6}
-          toggleHadir={toggleHadir}
-          tableId="tbl-k1-6"
-        />
-      </Section>
-
-      <Section title="Kelas 7 - 9">
-        <ResponsiveList
-          data={kelas7to9}
-          toggleHadir={toggleHadir}
-          tableId="tbl-k7-9"
-        />
-      </Section>
-    </div>
-  );
-}
-
-function Section({ title, children }) {
-  return (
-    <div className="mb-5 sm:mb-6">
-      <h3 className="text-base sm:text-xl font-semibold mb-2 sm:mb-3">
-        {title}
-      </h3>
-      {children}
-    </div>
-  );
-}
-
-function ResponsiveList({ data, toggleHadir, tableId }) {
   return (
     <>
-      <div className="sm:hidden space-y-2">
-        {data.length === 0 ? (
-          <Empty />
-        ) : (
-          data.map((p) => (
-            <div
-              key={p.id}
-              className="rounded-xl border border-blue-200 bg-white p-3 flex items-start justify-between gap-3"
-            >
-              <div className="min-w-0">
-                <div className="font-semibold text-sm truncate">{p.nama}</div>
-                <div className="text-xs text-blue-900/70">
-                  Kelas {p.kelas ?? "-"}
-                </div>
-              </div>
-              <button
-                onClick={() => toggleHadir(p.id, p.hadir)}
-                className="px-3 py-2 rounded-lg border border-blue-200 bg-blue-50 active:scale-[0.98]"
-                title={p.hadir ? "Sudah hadir" : "Tandai hadir"}
-                aria-label={p.hadir ? "Batalkan hadir" : "Tandai hadir"}
-              >
-                {p.hadir ? (
-                  <FaCheckSquare className="text-green-600 text-2xl" />
-                ) : (
-                  <FaRegSquare className="text-gray-400 text-2xl" />
-                )}
-              </button>
-            </div>
-          ))
-        )}
-      </div>
+      <Head>
+        <title>Absensi · Panitia RT</title>
+        <meta name="description" content="Absen peserta lomba 17 Agustusan" />
+      </Head>
 
-      {/* TABLE >= SM */}
-      <div
-        className="hidden sm:block overflow-x-auto rounded-xl border border-blue-200 bg-white [-webkit-overflow-scrolling:touch]"
-        role="region"
-        aria-labelledby={tableId}
-      >
-        <table className="min-w-[560px] w-full table-fixed">
-          <thead className="sticky top-0 z-10">
-            <tr className="bg-gray-100 text-sm">
-              <th id={tableId} className="w-1/2 px-4 py-2 text-left">
-                Nama
-              </th>
-              <th className="w-1/4 px-4 py-2 text-left">Kelas</th>
-              <th className="w-1/4 px-4 py-2 text-left">Hadir</th>
-            </tr>
-          </thead>
-          <tbody className="text-sm">
-            {data.length === 0 ? (
-              <tr>
-                <td colSpan={3} className="px-4 py-4 text-center text-gray-500">
-                  Tidak ada peserta
-                </td>
-              </tr>
-            ) : (
-              data.map((p) => (
-                <tr key={p.id} className="border-t">
-                  <td className="px-4 py-2 break-words">{p.nama}</td>
-                  <td className="px-4 py-2">{p.kelas}</td>
-                  <td className="px-2 sm:px-4 py-2">
-                    <button
-                      onClick={() => toggleHadir(p.id, p.hadir)}
-                      className="text-[1.6rem] focus:outline-none"
-                      title={p.hadir ? "Sudah hadir" : "Tandai hadir"}
-                      aria-label={p.hadir ? "Batalkan hadir" : "Tandai hadir"}
-                    >
-                      {p.hadir ? (
-                        <FaCheckSquare className="text-green-500" />
-                      ) : (
-                        <FaRegSquare className="text-gray-400 hover:text-green-400" />
-                      )}
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+      <div className="max-w-4xl mx-auto">
+        <PageHeader
+          eyebrow="Acara"
+          title="Absen Peserta"
+          subtitle="Tap untuk toggle hadir. Pencarian bisa pakai nama, angka kelas, atau preset k1-6 / k7-9 / k10-12 / kuliah / ibu/bapak."
+          trailing={
+            <StatusBadge tone="success" size="lg">
+              <FaUserCheck size={14} /> {totalHadir}/{peserta.length} hadir
+            </StatusBadge>
+          }
+        />
+
+        {/* Search */}
+        <div className="mb-6">
+          <Field
+            placeholder="Cari nama atau ketik preset: 3, k1-6, k7-9, k10-12, kuliah, ibu/bapak"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <p className="mt-1.5 text-xs text-ink-500">
+            Tip: angka = filter kelas, "k1-6/k7-9/k10-12/kuliah/ibu-bapak" = preset.
+          </p>
+        </div>
+
+        <div className="space-y-5">
+          {groups.map((g) => (
+            <Section
+              key={g.key}
+              title={
+                <span className="flex items-center gap-2">
+                  {g.label}
+                  <StatusBadge tone={g.tone} size="sm">{g.data.length}</StatusBadge>
+                </span>
+              }
+            >
+              <AttendanceList data={g.data} toggleHadir={toggleHadir} />
+            </Section>
+          ))}
+        </div>
       </div>
     </>
   );
 }
 
-function Empty() {
+function AttendanceList({ data, toggleHadir }) {
+  if (data.length === 0) {
+    return <EmptyState compact title="Tidak ada peserta" />;
+  }
   return (
-    <div className="text-xs text-blue-900/60 border border-dashed border-blue-200 rounded-xl p-4 text-center bg-white">
-      Tidak ada peserta
+    <div className="surface overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-ink-50 text-ink-600 text-xs">
+            <tr>
+              <th className="text-left font-semibold px-4 py-2.5 w-1/2">Nama</th>
+              <th className="text-left font-semibold px-4 py-2.5 w-1/4">Kelas</th>
+              <th className="text-center font-semibold px-4 py-2.5 w-1/4">Hadir</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((p) => (
+              <tr key={p.id} className="border-t border-ink-100 hover:bg-ink-50/60">
+                <td className="px-4 py-2.5 font-medium text-ink-900 break-words">
+                  {p.nama}
+                </td>
+                <td className="px-4 py-2.5 text-ink-700 tabular-nums">{p.kelas}</td>
+                <td className="px-4 py-2.5 text-center">
+                  <button
+                    onClick={() => toggleHadir(p.id, p.hadir)}
+                    className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
+                      p.hadir
+                        ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                        : "bg-ink-100 text-ink-400 hover:bg-ink-200 hover:text-ink-700"
+                    }`}
+                    aria-pressed={p.hadir}
+                    aria-label={p.hadir ? `Batalkan hadir ${p.nama}` : `Tandai hadir ${p.nama}`}
+                    title={p.hadir ? "Sudah hadir" : "Tandai hadir"}
+                  >
+                    {p.hadir ? <FaCheckSquare size={18} /> : <FaRegSquare size={18} />}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

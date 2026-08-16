@@ -1,13 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import { db } from "@/lib/firebase/init";
-import {
-  collection,
-  onSnapshot,
-  query,
-  orderBy,
-  limit,
-} from "firebase/firestore";
+import { collection, onSnapshot, query, orderBy, limit } from "firebase/firestore";
 import Head from "next/head";
+import { NumberBlock, PageHeader, Section, EmptyState, StatusBadge, Skeleton } from "@/components/ui/Primitives";
+import { HiOutlineUsers, HiOutlineGift, HiOutlineClock, HiOutlineCalendar } from "react-icons/hi";
+import { FaTrophy } from "react-icons/fa";
+
+const rupiah = (n) =>
+  (Number(n) || 0).toLocaleString("id-ID", {
+    style: "currency", currency: "IDR", maximumFractionDigits: 0,
+  });
+
+const parseHHMM = (hhmm) => {
+  if (!hhmm || typeof hhmm !== "string") return null;
+  const [h, m] = hhmm.split(":").map((x) => parseInt(x, 10));
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  const d = new Date(); d.setHours(h, m, 0, 0);
+  return d;
+};
+
+const sortByTime = (rows) => [...rows].sort((a, b) => (a.time || "").localeCompare(b.time || ""));
 
 export default function DashboardContent() {
   const [peserta, setPeserta] = useState([]);
@@ -18,145 +30,68 @@ export default function DashboardContent() {
 
   useEffect(() => {
     const unsub = [];
-    unsub.push(
-      onSnapshot(collection(db, "peserta"), (s) => {
-        setPeserta(s.docs.map((d) => ({ id: d.id, ...d.data() })));
-      })
-    );
-    unsub.push(
-      onSnapshot(
-        query(
-          collection(db, "hadiah"),
-          orderBy("createdAt", "desc"),
-          limit(10)
-        ),
-        (s) => setHadiah(s.docs.map((d) => ({ id: d.id, ...d.data() })))
-      )
-    );
-    unsub.push(
-      onSnapshot(collection(db, "lomba"), (s) => {
-        setLomba(s.docs.map((d) => ({ id: d.id, ...d.data() })));
-      })
-    );
+    unsub.push(onSnapshot(collection(db, "peserta"), (s) => {
+      setPeserta(s.docs.map((d) => ({ id: d.id, ...d.data() })));
+    }));
+    unsub.push(onSnapshot(
+      query(collection(db, "hadiah"), orderBy("createdAt", "desc"), limit(10)),
+      (s) => setHadiah(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+    ));
+    unsub.push(onSnapshot(collection(db, "lomba"), (s) => {
+      setLomba(s.docs.map((d) => ({ id: d.id, ...d.data() })));
+    }));
     try {
-      unsub.push(
-        onSnapshot(
-          query(collection(db, "rundown"), orderBy("time", "asc")),
-          (s) => setRundownDocs(s.docs.map((d) => ({ id: d.id, ...d.data() })))
-        )
-      );
+      unsub.push(onSnapshot(
+        query(collection(db, "rundown"), orderBy("time", "asc")),
+        (s) => setRundownDocs(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+      ));
     } catch {}
-    const t = setTimeout(() => setLoading(false), 300);
-    return () => {
-      unsub.forEach((u) => u && u());
-      clearTimeout(t);
-    };
+    const t = setTimeout(() => setLoading(false), 250);
+    return () => { unsub.forEach((u) => u && u()); clearTimeout(t); };
   }, []);
 
-  const rupiah = (n) =>
-    (Number(n) || 0).toLocaleString("id-ID", {
-      style: "currency",
-      currency: "IDR",
-      maximumFractionDigits: 0,
-    });
-
-  // Time helpers
-  const nowJakarta = () => new Date();
-  const parseHHMM = (hhmm) => {
-    if (!hhmm || typeof hhmm !== "string") return null;
-    const [h, m] = hhmm.split(":").map((x) => parseInt(x, 10));
-    if (Number.isNaN(h) || Number.isNaN(m)) return null;
-    const d = nowJakarta();
-    d.setHours(h, m, 0, 0);
-    return d;
-  };
-  const sortByTime = (rows) =>
-    [...rows].sort((a, b) => (a.time || "").localeCompare(b.time || ""));
-
-  const fallbackRundown = [
-    {
-      time: "00:00",
-      title: "Segera Hadir!",
-      desc: "Jadwal rahasia — stay tuned 🤫",
-    },
-  ];
-
-  const rundown = useMemo(() => {
-    const fromDb = rundownDocs.map((r) => ({
-      time: r.time,
-      title: r.title || r.nama || "Acara",
-      desc: r.desc || "",
-    }));
-    const base = fromDb.length ? fromDb : fallbackRundown;
-    return sortByTime(base);
-  }, [rundownDocs]);
-
-  const upcoming = useMemo(() => {
-    const now = nowJakarta();
-    const list = rundown
-      .map((r) => ({ ...r, date: parseHHMM(r.time) }))
-      .filter((r) => r.date)
-      .sort((a, b) => a.date - b.date);
-
-    const nextToday = list.find((r) => r.date.getTime() >= now.getTime());
-    if (nextToday) return nextToday;
-
-    if (list.length > 0) {
-      const first = list[0];
-      const besok = new Date(now);
-      besok.setDate(besok.getDate() + 1);
-      const [h, m] = (first.time || "00:00").split(":").map(Number);
-      besok.setHours(h, m, 0, 0);
-      return { ...first, date: besok };
-    }
-    return null;
-  }, [rundown]);
-
-  // KPI derived
   const totalPeserta = peserta.length;
-  const hadirCount = useMemo(
-    () => peserta.filter((p) => p.hadir).length,
-    [peserta]
-  );
-  const hadirRate = totalPeserta
-    ? Math.round((hadirCount / totalPeserta) * 100)
-    : 0;
+  const hadirCount = useMemo(() => peserta.filter((p) => p.hadir).length, [peserta]);
+  const hadirRate = totalPeserta ? Math.round((hadirCount / totalPeserta) * 100) : 0;
 
   const kelas0 = peserta.filter((p) => Number(p.kelas) === 0).length;
-  const kelas1to5 = peserta.filter((p) => {
-    const k = Number(p.kelas);
-    return k >= 1 && k <= 5;
-  }).length;
-  const kelas7to9 = peserta.filter((p) => {
-    const k = Number(p.kelas);
-    return k >= 7 && k <= 9;
-  }).length;
+  const kelas1to5 = peserta.filter((p) => { const k = Number(p.kelas); return k >= 1 && k <= 5; }).length;
+  const kelas7to9 = peserta.filter((p) => { const k = Number(p.kelas); return k >= 7 && k <= 9; }).length;
 
-  const lombaDraft = lomba.filter((l) => l.status === "draft").length;
-  const lombaOngoing = lomba.filter((l) => l.status === "ongoing").length;
+  const lombaDraft    = lomba.filter((l) => l.status === "draft").length;
+  const lombaOngoing  = lomba.filter((l) => l.status === "ongoing").length;
   const lombaFinished = lomba.filter((l) => l.status === "finished").length;
 
   const totalStokHadiah = hadiah.reduce((s, h) => s + (Number(h.stok) || 0), 0);
   const totalNilaiHadiah = hadiah.reduce(
-    (s, h) => s + (Number(h.harga) || 0) * (Number(h.stok) || 0),
-    0
+    (s, h) => s + (Number(h.harga) || 0) * (Number(h.stok) || 0), 0
   );
   const lastHadiah = hadiah.slice(0, 3);
-  const recentPeserta = useMemo(() => peserta.slice(0, 5), [peserta]);
+  const recentPeserta = peserta.slice(0, 5);
+
+  const rundown = useMemo(() => {
+    const fromDb = rundownDocs.map((r) => ({
+      time: r.time, title: r.title || r.nama || "Acara", desc: r.desc || "",
+    }));
+    const base = fromDb.length ? fromDb : [{ time: "00:00", title: "Segera Hadir", desc: "Jadwal menyusul." }];
+    return sortByTime(base);
+  }, [rundownDocs]);
+
+  const upcoming = useMemo(() => {
+    const now = new Date();
+    const list = rundown.map((r) => ({ ...r, date: parseHHMM(r.time) }))
+      .filter((r) => r.date).sort((a, b) => a.date - b.date);
+    return list.find((r) => r.date.getTime() >= now.getTime()) || list[0] || null;
+  }, [rundown]);
 
   if (loading) {
     return (
-      <div className="animate-pulse grid gap-3 md:gap-4 p-3 sm:p-4">
-        <div className="h-8 sm:h-10 bg-white/60 rounded-xl" />
-        <div className="flex gap-3 overflow-x-auto snap-x">
-          {[...Array(4)].map((_, i) => (
-            <div
-              key={i}
-              className="min-w-[200px] h-24 bg-white/60 rounded-xl snap-start"
-            />
-          ))}
+      <div className="max-w-6xl mx-auto space-y-4">
+        <Skeleton className="h-9 w-64" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-24" />)}
         </div>
-        <div className="h-48 bg-white/60 rounded-xl" />
+        <Skeleton className="h-48" />
       </div>
     );
   }
@@ -164,288 +99,194 @@ export default function DashboardContent() {
   return (
     <>
       <Head>
-        <title>Dashboard | Panitia RT</title>
-        <meta
-          name="description"
-          content="Kelola data peserta lomba 17 Agustusan"
-        />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Dashboard · Panitia RT</title>
+        <meta name="description" content="Ringkasan peserta, kehadiran, lomba, hadiah, jadwal" />
       </Head>
 
-      {/* Anti horizontal scroll global di halaman ini */}
-      <div className="w-full overflow-x-hidden bg-blue-100 p-3 sm:p-6 rounded-2xl shadow-lg ">
-        <div className="mx-auto w-full max-w-7xl px-3 sm:px-4 md:px-6 space-y-4 sm:space-y-6">
-          {/* Header */}
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight truncate">
-                Dashboard Panitia
-              </h1>
-              <p className="text-xs sm:text-sm text-blue-900/70 break-words">
-                Ringkasan peserta, kehadiran, lomba, hadiah, dan jadwal.
-              </p>
-            </div>
-            <span className="hidden md:inline-block text-xs bg-blue-600 text-white px-3 py-1 rounded-full shrink-0">
-              #KaTar RT 10
-            </span>
-          </div>
+      <div className="max-w-6xl mx-auto">
+        <PageHeader
+          eyebrow="HUT RI ke-81"
+          title="Dashboard Panitia"
+          subtitle="Ringkasan peserta, kehadiran, lomba, hadiah, dan jadwal acara hari ini."
+          trailing={
+            <StatusBadge tone="brand" size="lg">RT 10 · Karang Taruna</StatusBadge>
+          }
+        />
 
-          {/* KPI cards —> BUKAN flex lagi. Grid supaya 1 kolom di mobile */}
-          <section>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-              <KpiCard
-                title="Total Peserta"
-                value={totalPeserta}
-                subtitle={`${kelas0} (Kelas 0) / ${kelas1to5} (Kelas 1–5) / ${kelas7to9} (Kelas 7–9)`}
+        {/* KPI: 4 angka. Bukan 4 card identik dengan icon+label+number — biar
+            the NUMBER doing the work. Tanpa gradient accent. */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+          <NumberBlock
+            label="Total Peserta"
+            value={totalPeserta}
+          />
+          <NumberBlock
+            label="Hadir"
+            value={`${hadirCount}/${totalPeserta}`}
+            sub={`${hadirRate}% tingkat kehadiran`}
+            progress={hadirRate}
+            tone={hadirRate >= 70 ? "success" : hadirRate >= 40 ? "brand" : "warning"}
+          />
+          <NumberBlock
+            label="Lomba"
+            value={lombaOngoing}
+            sub={`${lombaDraft} draft · ${lombaFinished} selesai`}
+            tone="brand"
+          />
+          <NumberBlock
+            label="Nilai Hadiah"
+            value={rupiah(totalNilaiHadiah)}
+            sub={`${totalStokHadiah} item`}
+            tone="success"
+          />
+        </div>
+
+        {/* Hadiah + Rundown */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-6">
+          <Section
+            title={
+              <span className="flex items-center gap-2">
+                <HiOutlineGift size={18} className="text-ink-500" /> Hadiah Terbaru
+              </span>
+            }
+          >
+            {lastHadiah.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<HiOutlineGift size={18} />}
+                title="Belum ada hadiah"
+                description="Tambah di tab Daftar Hadiah."
               />
-              <KpiCard
-                title="Hadir"
-                value={hadirCount}
-                subtitle={`${hadirRate}% hadir`}
-                progress={hadirRate}
-              />
-              <KpiCard
-                title="Lomba Aktif"
-                value={lombaOngoing}
-                subtitle={`${lombaDraft} draft • ${lombaFinished} selesai`}
-              />
-              <KpiCard
-                title="Nilai Hadiah"
-                value={rupiah(totalNilaiHadiah)}
-                subtitle={`${totalStokHadiah} item`}
-              />
-            </div>
-          </section>
-
-          {/* Absen breakdown & Lomba */}
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-            <div className="min-w-0 bg-white border border-blue-200 rounded-2xl p-3 sm:p-4">
-              <h3 className="font-bold mb-3 text-base sm:text-lg">
-                Kehadiran per Kelompok
-              </h3>
-              <div className="space-y-3">
-                <BarRow
-                  label="Kelas 0"
-                  val={countHadir(peserta, (p) => Number(p.kelas) === 0)}
-                  max={kelas0 || 1}
-                />
-                <BarRow
-                  label="Kelas 1-5"
-                  val={countHadir(peserta, (p) => {
-                    const k = Number(p.kelas);
-                    return k >= 1 && k <= 5;
-                  })}
-                  max={kelas1to5 || 1}
-                />
-                <BarRow
-                  label="Kelas 7-9"
-                  val={countHadir(peserta, (p) => {
-                    const k = Number(p.kelas);
-                    return k >= 7 && k <= 9;
-                  })}
-                  max={kelas7to9 || 1}
-                />
-              </div>
-              <p className="text-[11px] sm:text-xs text-blue-900/60 mt-3">
-                *Bar = hadir vs total tiap kelompok.
-              </p>
-            </div>
-
-            <div className="min-w-0 bg-white border border-blue-200 rounded-2xl p-3 sm:p-4">
-              <h3 className="font-bold mb-3 text-base sm:text-lg">
-                Lomba Aktif
-              </h3>
-              {lomba.filter((l) => l.status !== "finished").length === 0 ? (
-                <Empty text="Belum ada lomba aktif. Buat di tab Bracket." />
-              ) : (
-                <div className="space-y-2">
-                  {lomba
-                    .filter((l) => l.status !== "finished")
-                    .slice(0, 3)
-                    .map((l) => (
-                      <div
-                        key={l.id}
-                        className="rounded-xl border border-blue-200 p-3 flex items-center justify-between"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-semibold truncate">{l.nama}</div>
-                          <div className="text-xs text-blue-900/60">
-                            {l.status === "ongoing"
-                              ? "Sedang berjalan"
-                              : "Draft"}{" "}
-                            • Round {Number(l.currentRound || 0) + 1}
-                          </div>
-                        </div>
-                        <span
-                          className={`text-[11px] sm:text-xs px-2 py-1 rounded-full shrink-0 ${
-                            l.status === "ongoing"
-                              ? "bg-green-100 text-green-700"
-                              : "bg-yellow-100 text-yellow-700"
-                          }`}
-                        >
-                          {l.status}
-                        </span>
-                      </div>
-                    ))}
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* Hadiah & Upcoming */}
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-            <div className="min-w-0 bg-white border border-blue-200 rounded-2xl p-3 sm:p-4">
-              <h3 className="font-bold mb-3 text-base sm:text-lg">
-                Ringkasan Hadiah
-              </h3>
-              {hadiah.length === 0 ? (
-                <Empty text="Belum ada hadiah. Input di tab Daftar Hadiah." />
-              ) : (
-                <div className="space-y-2">
-                  {lastHadiah.map((h) => (
-                    <div
-                      key={h.id}
-                      className="flex items-center justify-between rounded-xl border border-blue-200 p-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-semibold truncate">{h.nama}</div>
-                        <div className="text-xs text-blue-900/60">
-                          Stok {h.stok} • {rupiah(h.harga)}
-                        </div>
-                      </div>
-                      {h.receiptUrl ? (
-                        <a
-                          href={h.receiptUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs underline text-blue-700 shrink-0"
-                        >
-                          Lihat struk
-                        </a>
-                      ) : (
-                        <span className="text-[11px] text-gray-400 shrink-0">
-                          tanpa struk
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="text-xs text-blue-900/60 mt-3">
-                Total nilai:{" "}
-                <b className="whitespace-nowrap">{rupiah(totalNilaiHadiah)}</b>{" "}
-                ({totalStokHadiah} item)
-              </div>
-            </div>
-
-            <div className="min-w-0 bg-white border border-blue-200 rounded-2xl p-3 sm:p-4">
-              <h3 className="font-bold mb-3 text-base sm:text-lg">
-                Upcoming Event
-              </h3>
-              {!upcoming ? (
-                <Empty text="Belum ada rundown." />
-              ) : (
-                <div className="rounded-2xl border border-blue-200 p-4 bg-blue-50">
-                  <div className="text-xs sm:text-sm text-blue-900/70">
-                    Berikutnya
-                  </div>
-                  <div className="text-xl sm:text-2xl font-extrabold">
-                    {upcoming.time}
-                  </div>
-                  <div className="mt-1 font-semibold text-sm sm:text-base leading-snug">
-                    {upcoming.title}
-                  </div>
-                  <div className="text-xs sm:text-sm text-blue-900/70">
-                    {upcoming.desc}
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* Peserta Terbaru */}
-          <section className="bg-white border border-blue-200 rounded-2xl p-3 sm:p-4">
-            <h3 className="font-bold mb-3 text-base sm:text-lg">
-              Peserta Terbaru
-            </h3>
-            {recentPeserta.length === 0 ? (
-              <Empty text="Belum ada data peserta." />
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {recentPeserta.map((p) => (
-                  <div
-                    key={p.id}
-                    className="min-w-0 rounded-xl border border-blue-200 p-3 bg-blue-50/50"
-                  >
-                    <div className="font-semibold truncate">{p.nama}</div>
-                    <div className="text-xs text-blue-900/60">
-                      Umur {p.umur ?? "-"} • Kelas {p.kelas ?? "-"}{" "}
-                      {p.hadir ? "• Hadir ✅" : ""}
+              <div className="surface divide-y divide-ink-100">
+                {lastHadiah.map((h) => (
+                  <div key={h.id} className="flex items-center justify-between p-3.5">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink-900 truncate">{h.nama}</p>
+                      <p className="text-xs text-ink-500">
+                        Stok {h.stok} · {rupiah(h.harga)}
+                      </p>
                     </div>
+                    {h.receiptUrl ? (
+                      <a
+                        href={h.receiptUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-brand-700 hover:underline shrink-0"
+                      >
+                        Struk
+                      </a>
+                    ) : (
+                      <span className="text-[11px] text-ink-400 shrink-0">tanpa struk</span>
+                    )}
                   </div>
                 ))}
               </div>
             )}
-          </section>
+          </Section>
+
+          <Section
+            title={
+              <span className="flex items-center gap-2">
+                <HiOutlineClock size={18} className="text-ink-500" /> Acara Berikutnya
+              </span>
+            }
+          >
+            {upcoming ? (
+              <div className="surface p-5 bg-brand-50 border-brand-200">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-700">
+                  Berikutnya
+                </p>
+                <div className="mt-1 flex items-baseline gap-3 flex-wrap">
+                  <span className="text-3xl font-bold text-brand-800 tabular-nums">
+                    {upcoming.time}
+                  </span>
+                  <span className="text-base font-semibold text-ink-900">
+                    {upcoming.title}
+                  </span>
+                </div>
+                {upcoming.desc && (
+                  <p className="mt-1 text-sm text-ink-600">{upcoming.desc}</p>
+                )}
+              </div>
+            ) : (
+              <EmptyState
+                compact
+                icon={<HiOutlineCalendar size={18} />}
+                title="Belum ada rundown"
+                description="Susun jadwal di tab Rundown Acara."
+              />
+            )}
+          </Section>
+        </div>
+
+        {/* Lomba aktif + Peserta terbaru */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <Section
+            title={
+              <span className="flex items-center gap-2">
+                <FaTrophy size={18} className="text-ink-500" /> Lomba Aktif
+              </span>
+            }
+          >
+            {lomba.filter((l) => l.status !== "finished").length === 0 ? (
+              <EmptyState
+                compact
+                icon={<FaTrophy size={18} />}
+                title="Belum ada lomba aktif"
+                description="Buat di tab Bracket Lomba."
+              />
+            ) : (
+              <div className="space-y-2">
+                {lomba.filter((l) => l.status !== "finished").slice(0, 3).map((l) => (
+                  <div key={l.id} className="surface p-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink-900 truncate">{l.nama}</p>
+                      <p className="text-xs text-ink-500">
+                        {l.type === "individu" ? "Individu" : "Tim"} · Round {Number(l.currentRound || 0) + 1}
+                      </p>
+                    </div>
+                    <StatusBadge tone={l.status === "ongoing" ? "success" : "warning"} size="md">
+                      {l.status === "ongoing" ? "Berjalan" : "Draft"}
+                    </StatusBadge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
+
+          <Section
+            title={
+              <span className="flex items-center gap-2">
+                <HiOutlineUsers size={18} className="text-ink-500" /> Peserta Terbaru
+              </span>
+            }
+          >
+            {recentPeserta.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<HiOutlineUsers size={18} />}
+                title="Belum ada peserta"
+                description="Tambah di tab Manajemen Peserta."
+              />
+            ) : (
+              <div className="surface divide-y divide-ink-100">
+                {recentPeserta.map((p) => (
+                  <div key={p.id} className="flex items-center justify-between p-3.5">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink-900 truncate">{p.nama}</p>
+                      <p className="text-xs text-ink-500">
+                        Kelas {p.kelas ?? "—"} · Umur {p.umur ?? "—"}
+                      </p>
+                    </div>
+                    {p.hadir && <StatusBadge tone="success" size="sm">Hadir</StatusBadge>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
         </div>
       </div>
     </>
   );
-}
-
-/* ===== Small components ===== */
-function KpiCard({ title, value, subtitle, progress }) {
-  return (
-    <div className="bg-white border border-blue-200 rounded-2xl p-3 sm:p-4">
-      <div className="text-[11px] sm:text-xs text-blue-900/70">{title}</div>
-      <div className="text-lg sm:text-2xl font-extrabold leading-tight">
-        {value}
-      </div>
-      {subtitle && (
-        <div className="text-[11px] sm:text-xs text-blue-900/60 mt-1 break-words">
-          {subtitle}
-        </div>
-      )}
-      {typeof progress === "number" && (
-        <div className="mt-3">
-          <div className="h-2 bg-blue-100 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-blue-600"
-              style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
-            />
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function BarRow({ label, val, max }) {
-  const pct = Math.round(((val || 0) / (max || 1)) * 100);
-  return (
-    <div>
-      <div className="flex items-center justify-between text-xs sm:text-sm">
-        <span className="truncate">{label}</span>
-        <span className="text-blue-900/70">
-          {val} / {max}
-        </span>
-      </div>
-      <div className="h-2 bg-blue-100 rounded-full overflow-hidden mt-1">
-        <div className="h-full bg-blue-600" style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  );
-}
-
-function Empty({ text }) {
-  return (
-    <div className="text-xs sm:text-sm text-blue-900/60 border border-dashed border-blue-200 rounded-xl p-4 text-center">
-      {text}
-    </div>
-  );
-}
-
-/* ===== pure ===== */
-function countHadir(list, predicate) {
-  return list.filter((p) => predicate(p) && p.hadir).length;
 }

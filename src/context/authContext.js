@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { auth, db } from "@/lib/firebase/init";
+import { isAdminEmail } from "@/lib/auth/admin";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -29,6 +30,8 @@ export function AuthProvider({ children }) {
       uid: cred.user.uid,
       email: email,
       name: name,
+      active: true,
+      role: isAdminEmail(email) ? "admin" : "panitia",
       createdAt: new Date(),
     });
   }
@@ -49,10 +52,24 @@ export function AuthProvider({ children }) {
       if (currentUser) {
         try {
           const docSnap = await getDoc(doc(db, "users", currentUser.uid));
+          const adminUser = isAdminEmail(currentUser.email);
           if (docSnap.exists()) {
-            setUser({ ...currentUser, ...docSnap.data() });
+            const userData = docSnap.data();
+            if (userData?.active === false && !adminUser) {
+              await signOut(auth);
+              setUser(null);
+            } else {
+              setUser({
+                ...currentUser,
+                ...userData,
+                isAdmin: adminUser || userData?.role === "admin",
+              });
+            }
+          } else if (adminUser) {
+            setUser({ ...currentUser, isAdmin: true });
           } else {
-            setUser(currentUser);
+            await signOut(auth);
+            setUser(null);
           }
         } catch (err) {
           console.error("Error fetching user data:", err);
@@ -69,6 +86,7 @@ export function AuthProvider({ children }) {
 
   const value = {
     user,
+    isAdmin: Boolean(user?.isAdmin),
     register,
     login,
     logout,

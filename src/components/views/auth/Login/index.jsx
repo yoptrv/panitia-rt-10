@@ -2,8 +2,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/context/authContext";
 import { useRouter } from "next/router";
 import Image from "next/image";
-import { PiEyeBold, PiEyeClosed } from "react-icons/pi";
-
+import { Field, Button } from "@/components/ui/Primitives";
 
 export default function Login() {
   const { login, user } = useAuth();
@@ -11,11 +10,9 @@ export default function Login() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errMsg, setErrMsg] = useState("");
 
-  // redirect yang bener: di effect, bukan di render
   useEffect(() => {
     if (user) router.replace("/dashboard");
   }, [user, router]);
@@ -26,7 +23,6 @@ export default function Login() {
     setLoading(true);
     try {
       await login(email.trim(), password);
-      // redirect dihandle oleh useEffect saat user ter-set
     } catch (err) {
       setErrMsg(err?.message || "Gagal masuk. Coba lagi ya.");
     } finally {
@@ -35,119 +31,81 @@ export default function Login() {
   }
 
   return (
-    <div className="relative min-h-[100svh] w-full bg-gradient-to-br from-blue-50 via-white to-red-50 overflow-x-hidden">
-      <div className="pointer-events-none absolute -top-24 -left-24 h-64 w-64 rounded-full bg-red-200/40 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-20 -right-20 h-72 w-72 rounded-full bg-blue-200/40 blur-3xl" />
-
-      <div className="grid min-h-[100svh] place-items-center px-4 sm:px-6 pb-[calc(env(safe-area-inset-bottom)+24px)]">
-        <div className="w-full max-w-md">
-          {/* brand */}
-          <div className="flex flex-col items-center mb-6">
-            <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-2xl overflow-hidden  bg-blue-900 grid place-items-center">
-                <Image
-                  src="/katar.png"
-                  alt="Logo RT 10"
-                  width={48}
-                  height={48}
-                  className="object-cover brightness-0a invert"
-                />
-              </div>
-              <div className="text-center md:text-left">
-                <div className="text-xl font-extrabold tracking-tight text-blue-900">
-                  Panitia RT 10
-                </div>
-                <div className="text-[11px] text-blue-900/70">
-                  Portal panitia 17-an
-                </div>
-              </div>
-            </div>
+    <div className="min-h-[100svh] grid place-items-center px-4 py-10 bg-ink-50">
+      <div className="w-full max-w-sm animate-fadeIn">
+        {/* Brand block — bukan gradient blob. Single mark, no decoration. */}
+        <div className="flex flex-col items-center text-center mb-7">
+          <div className="h-14 w-14 rounded-2xl bg-brand-700 grid place-items-center shadow-pop">
+            <Image
+              src="/katar.png"
+              alt="Logo RT 10"
+              width={32}
+              height={32}
+              className="brightness-0 invert"
+              priority
+            />
           </div>
-
-          {/* card */}
-          <div className="rounded-2xl border border-blue-100/70 bg-white/80 backdrop-blur-sm shadow-sm p-4 sm:p-6">
-            <h1 className="text-lg sm:text-xl font-bold mb-4 text-blue-900 text-start">
-              Login
-            </h1>
-
-            {errMsg && (
-              <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                {errMsg}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-blue-900/80">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  inputMode="email"
-                  placeholder="nama@katar10.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-blue-900/80">
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPw ? "text" : "password"}
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2.5 pr-16 text-sm outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPw((s) => !s)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg   text-blue-700"
-                    aria-label={
-                      showPw ? "Sembunyikan password" : "Tampilkan password"
-                    }
-                    title={
-                      showPw ? "Sembunyikan password" : "Tampilkan password"
-                    }
-                  >
-                    {showPw ? (
-                      <PiEyeClosed className="text-lg" />
-                    ) : (
-                      <PiEyeBold className="text-lg" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className={`w-full rounded-xl py-2.5 text-white font-semibold transition active:scale-[0.99] ${
-                  loading
-                    ? "bg-blue-300 cursor-not-allowed"
-                    : "bg-blue-600 hover:bg-blue-700"
-                }`}
-              >
-                {loading ? "Masuk..." : "Login"}
-              </button>
-            </form>
-
-            <div className="mt-3 text-[11px] text-blue-900/60 text-center">
-              Tips: gunakan email panitia <b>@katar10.com</b>
-            </div>
-          </div>
-
-          {/* footer kecil */}
-          <div className="mt-4 text-[11px] text-blue-900/50 text-center">
-            © {new Date().getFullYear()} Build by Dio Putra
-          </div>
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink-900">
+            Panitia RT 10
+          </h1>
+          <p className="mt-1 text-sm text-ink-500">
+            Portal panitia 17-an · Karang Taruna
+          </p>
         </div>
+
+        {/* Form card */}
+        <div className="surface p-5 sm:p-6">
+          <h2 className="text-lg font-semibold text-ink-900 mb-1">Masuk</h2>
+          <p className="text-xs text-ink-500 mb-5">
+            Gunakan email <b className="text-ink-700">@katar10.com</b> yang sudah
+            terdaftar.
+          </p>
+
+          {errMsg && (
+            <div
+              role="alert"
+              className="mb-4 rounded-lg border border-accent-200 bg-accent-50 px-3 py-2 text-xs text-accent-800"
+            >
+              {errMsg}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Field
+              label="Email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="nama@katar10.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <Field
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              loading={loading}
+              className="w-full"
+            >
+              {loading ? "Masuk…" : "Masuk"}
+            </Button>
+          </form>
+        </div>
+
+        <p className="mt-5 text-center text-[11px] text-ink-400">
+          © {new Date().getFullYear()} · Dibuat oleh Dio Putra
+        </p>
       </div>
     </div>
   );

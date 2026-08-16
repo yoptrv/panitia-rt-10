@@ -9,47 +9,35 @@ import BracketLomba from "@/components/ui/BracketLomba";
 import DaftarHadiah from "@/components/ui/DaftarHadiah";
 import EditProfileView from "@/components/ui/EditProfileView";
 
+const PAGES = {
+  dashboard: DashboardContent,
+  manajemenPeserta: ManajemenPeserta,
+  rundownAcara: RundownAcara,
+  absenPeserta: AbsenPeserta,
+  bracketLomba: BracketLomba,
+  daftarHadiah: DaftarHadiah,
+  editProfile: EditProfileView,
+};
+
 export default function DashboardLayout() {
   const [activePage, setActivePage] = useState("dashboard");
   const [openSidebar, setOpenSidebar] = useState(false);
 
-  const renderContent = () => {
-    switch (activePage) {
-      case "dashboard":
-        return <DashboardContent />;
-      case "manajemenPeserta":
-        return <ManajemenPeserta />;
-      case "rundownAcara":
-        return <RundownAcara />;
-      case "absenPeserta":
-        return <AbsenPeserta />;
-      case "bracketLomba":
-        return <BracketLomba />;
-      case "daftarHadiah":
-        return <DaftarHadiah />;
-      case "editProfile":
-        return <EditProfileView />;
-      default:
-        return <DashboardContent />;
-    }
-  };
+  const Page = PAGES[activePage] || DashboardContent;
 
   return (
-    <div className="flex min-h-screen bg-gray-50">
+    <div className="flex min-h-screen bg-ink-50 text-ink-900">
       <Sidebar
-        onMenuClick={(key) => {
-          setActivePage(key);
-          setOpenSidebar(false); // auto-tutup kalau di HP
-        }}
+        onMenuClick={setActivePage}
         activeKey={activePage}
         isOpen={openSidebar}
         onClose={() => setOpenSidebar(false)}
       />
 
-      <div className="flex-1 flex flex-col">
+      <div className="flex-1 flex flex-col min-w-0">
         <Navbar onToggleMenu={() => setOpenSidebar((s) => !s)} />
-        <main className="p-4 sm:p-6 flex-1 overflow-auto">
-          {renderContent()}
+        <main className="px-4 sm:px-6 py-5 sm:py-6 flex-1 overflow-x-hidden">
+          <Page />
         </main>
       </div>
     </div>

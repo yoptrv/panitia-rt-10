@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(rm \"C:/Users/dio50/OneDrive/Documents/web-project/panitia-rt/src/utils/ProtectedRoute.jsx\")",
+      "Bash(rmdir \"C:/Users/dio50/OneDrive/Documents/web-project/panitia-rt/src/utils\")",
+      "Bash(npm run:*)",
+      "mcp__context7__resolve-library-id",
+      "Bash(node:*)"
+    ]
+  }
+}

@@ -1,31 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Head from "next/head";
 import { db } from "@/lib/firebase/init";
-import {
-  collection,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  query,
-  orderBy,
-} from "firebase/firestore";
+import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy } from "firebase/firestore";
+import { HiOutlineCalendar, HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlineClock } from "react-icons/hi";
+import { FaCheck } from "react-icons/fa";
 import ConfirmModal from "@/components/common/ConfirmModal";
+import { useToast } from "@/components/ui/Toast/ToastProvider";
+import { Field, Button, PageHeader, EmptyState, StatusBadge } from "@/components/ui/Primitives";
 
 const isValidHHMM = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 export default function RundownAcara() {
+  const { showToast } = useToast();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-
   const [form, setForm] = useState({ time: "", title: "", desc: "" });
   const [editingId, setEditingId] = useState(null);
-  const isEditing = Boolean(editingId);
-
-  // modal hapus
   const [openConfirm, setOpenConfirm] = useState(false);
   const [targetRow, setTargetRow] = useState(null);
+  const isEditing = Boolean(editingId);
 
   useEffect(() => {
     const q = query(collection(db, "rundown"), orderBy("time", "asc"));
@@ -36,14 +29,12 @@ export default function RundownAcara() {
     return () => unsub();
   }, []);
 
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     setForm({ time: "", title: "", desc: "" });
     setEditingId(null);
-  };
+  }, []);
 
-  const onChangeField = (key, val) => {
-    setForm((s) => ({ ...s, [key]: val }));
-  };
+  const onChangeField = (key, val) => setForm((s) => ({ ...s, [key]: val }));
 
   const upsertItem = async (e) => {
     e.preventDefault();
@@ -53,34 +44,31 @@ export default function RundownAcara() {
       desc: (form.desc || "").trim() || "Detail menyusul.",
     };
     if (!isValidHHMM(payload.time)) {
-      alert("Jam harus format HH:MM (00–23:59)");
+      showToast("Jam harus format HH:MM (00–23:59).", "warn");
       return;
     }
-
-    if (isEditing) {
-      await updateDoc(doc(db, "rundown", editingId), payload);
-    } else {
-      await addDoc(collection(db, "rundown"), payload);
+    try {
+      if (isEditing) {
+        await updateDoc(doc(db, "rundown", editingId), payload);
+        showToast("Rundown diperbarui.", "success");
+      } else {
+        await addDoc(collection(db, "rundown"), payload);
+        showToast("Rundown ditambahkan.", "success");
+      }
+      resetForm();
+    } catch (err) {
+      showToast("Gagal simpan rundown: " + err.message, "error");
     }
-    resetForm();
   };
 
   const editItem = (id) => {
     const row = items.find((x) => x.id === id);
     if (!row) return;
     setEditingId(id);
-    setForm({
-      time: row.time || "",
-      title: row.title || "",
-      desc: row.desc || "",
-    });
+    setForm({ time: row.time || "", title: row.title || "", desc: row.desc || "" });
   };
 
-  const askDelete = (row) => {
-    setTargetRow(row);
-    setOpenConfirm(true);
-  };
-
+  const askDelete = (row) => { setTargetRow(row); setOpenConfirm(true); };
   const doDelete = async () => {
     if (!targetRow?.id) return;
     await deleteDoc(doc(db, "rundown", targetRow.id));
@@ -89,144 +77,189 @@ export default function RundownAcara() {
     setTargetRow(null);
   };
 
-  const timeline = useMemo(() => items, [items]);
+  const upcoming = useMemo(() => {
+    const now = new Date();
+    const list = items
+      .map((r) => {
+        const [h, m] = (r.time || "00:00").split(":").map(Number);
+        const d = new Date(); d.setHours(h, m, 0, 0);
+        return { ...r, date: d };
+      })
+      .sort((a, b) => a.date - b.date);
+    return list.find((r) => r.date.getTime() >= now.getTime()) || list[0] || null;
+  }, [items]);
 
   return (
     <>
-      <Head>
-        <title>Rundown | Panitia RT</title>
-        <meta name="description" content="Rundown acara RT 10" />
-      </Head>
+      <Head><title>Rundown · Panitia RT</title></Head>
 
-      <div className="bg-blue-100 p-4 sm:p-6 md:p-8 rounded-2xl shadow-lg">
-        {/* Header */}
-        <header className="mb-4 sm:mb-6 flex items-start sm:items-center justify-between gap-3 flex-wrap">
-          <div className="min-w-0">
-            <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight">
-              Rundown Acara
-            </h2>
-            <p className="text-xs sm:text-sm text-blue-800/80">
-              RT 10 Independence Day — fun, fair, full send.
+      <div className="max-w-4xl mx-auto">
+        <PageHeader
+          eyebrow="Acara"
+          title="Rundown Acara"
+          subtitle="Susun jadwal lomba & acara 17 Agustusan. Acara dengan waktu paling dekat tampil di atas."
+          trailing={
+            <StatusBadge tone="brand" size="lg">
+              <HiOutlineCalendar size={14} /> {items.length} acara
+            </StatusBadge>
+          }
+        />
+
+        {/* Upcoming highlight */}
+        {upcoming && !loading && (
+          <div className="surface p-4 sm:p-5 mb-6 bg-brand-50 border-brand-200">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-700">
+              Berikutnya
             </p>
-          </div>
-          <span className="hidden sm:inline-block text-[11px] sm:text-xs bg-blue-600 text-white px-3 py-1 rounded-full whitespace-nowrap">
-            Karang Taruna RT 10
-          </span>
-        </header>
-
-        {/* Form */}
-        <form
-          onSubmit={upsertItem}
-          className="mb-4 sm:mb-6 grid grid-cols-1 md:grid-cols-6 gap-2 sm:gap-3"
-        >
-          <input
-            type="time"
-            value={form.time}
-            onChange={(e) => onChangeField("time", e.target.value)}
-            required
-            className="border border-blue-200 bg-white px-3 py-2.5 rounded-xl text-sm md:col-span-1"
-          />
-          <input
-            type="text"
-            placeholder="Judul acara"
-            value={form.title}
-            onChange={(e) => onChangeField("title", e.target.value)}
-            className="border border-blue-200 bg-white px-3 py-2.5 rounded-xl text-sm md:col-span-2"
-          />
-          <input
-            type="text"
-            placeholder="Deskripsi singkat"
-            value={form.desc}
-            onChange={(e) => onChangeField("desc", e.target.value)}
-            className="border border-blue-200 bg-white px-3 py-2.5 rounded-xl text-sm md:col-span-2"
-          />
-          <div className="flex gap-2 md:justify-end md:col-span-1">
-            <button
-              type="submit"
-              className="w-full md:w-auto bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold"
-            >
-              {isEditing ? "Update" : "Tambah"}
-            </button>
-            {isEditing && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="w-full md:w-auto bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2.5 rounded-xl text-sm"
-              >
-                Batal
-              </button>
+            <div className="mt-1 flex items-baseline gap-3 flex-wrap">
+              <span className="text-3xl font-bold text-brand-800 tabular-nums">
+                {upcoming.time}
+              </span>
+              <span className="text-base font-semibold text-ink-900">
+                {upcoming.title}
+              </span>
+            </div>
+            {upcoming.desc && (
+              <p className="mt-1 text-sm text-ink-600">{upcoming.desc}</p>
             )}
           </div>
-        </form>
+        )}
+
+        {/* Form */}
+        <div className="surface p-4 sm:p-5 mb-6">
+          <form onSubmit={upsertItem} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div className="sm:col-span-2">
+              <Field
+                label="Jam"
+                type="time"
+                value={form.time}
+                onChange={(e) => onChangeField("time", e.target.value)}
+                required
+              />
+            </div>
+            <div className="sm:col-span-4">
+              <Field
+                label="Judul"
+                placeholder="Contoh: Lomba Tarik Tambang"
+                value={form.title}
+                onChange={(e) => onChangeField("title", e.target.value)}
+              />
+            </div>
+            <div className="sm:col-span-4">
+              <Field
+                label="Deskripsi"
+                placeholder="Detail singkat (opsional)"
+                value={form.desc}
+                onChange={(e) => onChangeField("desc", e.target.value)}
+              />
+            </div>
+            <div className="sm:col-span-2 flex items-end gap-2">
+              <Button
+                type="submit"
+                variant={isEditing ? "success" : "primary"}
+                size="md"
+                className="w-full"
+                leftIcon={isEditing ? <FaCheck size={12} /> : <HiOutlinePlus size={14} />}
+              >
+                {isEditing ? "Update" : "Tambah"}
+              </Button>
+              {isEditing && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  onClick={resetForm}
+                >
+                  Batal
+                </Button>
+              )}
+            </div>
+          </form>
+        </div>
 
         {/* Timeline */}
-        <ol className="relative border-s-2 border-blue-300/60 ps-3 sm:ps-5 md:ps-6">
-          {loading ? (
-            <li className="text-sm text-blue-900/70">Memuat rundown…</li>
-          ) : timeline.length === 0 ? (
-            <li className="text-sm text-blue-900/70">
-              Belum ada rundown. Tambah di form di atas.
-            </li>
-          ) : (
-            timeline.map((item) => (
-              <li key={item.id} className="mb-4 sm:mb-5 ms-1 relative">
-                <span
-                  className="absolute -start-[9px] sm:-start-[10px] mt-1.5 h-3.5 w-3.5 sm:h-4 sm:w-4 rounded-full bg-white ring-4 ring-blue-200"
-                  aria-hidden
-                />
-                <div className="flex flex-col md:flex-row md:items-center md:gap-4 min-w-0">
-                  <span className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-semibold bg-white text-blue-900 border border-blue-200 px-2.5 sm:px-3 py-1 rounded-full shadow-sm mb-2 md:mb-0 w-max">
-                    {item.time}
+        {loading ? (
+          <EmptyState icon={<HiOutlineClock size={20} />} title="Memuat rundown…" />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={<HiOutlineCalendar size={20} />}
+            title="Belum ada rundown"
+            description="Tambah acara pertama di form atas. Urutan otomatis berdasarkan jam."
+          />
+        ) : (
+          <ol className="relative">
+            {items.map((item, idx) => {
+              const isLast = idx === items.length - 1;
+              return (
+                <li key={item.id} className="relative pl-9 sm:pl-12 pb-4">
+                  {/* connector line */}
+                  {!isLast && (
+                    <span
+                      className="absolute left-3.5 sm:left-5 top-7 bottom-0 w-px bg-ink-200"
+                      aria-hidden
+                    />
+                  )}
+                  {/* dot */}
+                  <span
+                    className={`absolute left-0 top-1 h-7 w-7 sm:h-9 sm:w-9 rounded-full grid place-items-center text-xs font-bold ${
+                      isEditing
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-brand-100 text-brand-700"
+                    }`}
+                    aria-hidden
+                  >
+                    {String(idx + 1).padStart(2, "0")}
                   </span>
-                  <div className="w-full bg-white border border-blue-200 rounded-xl p-3 sm:p-4 shadow-sm hover:shadow-md transition-shadow">
-                    <div className="min-w-0">
-                      <h3 className="font-bold text-blue-900 leading-tight text-sm sm:text-base truncate">
-                        {item.title}
-                      </h3>
-                      <p className="text-[12px] sm:text-sm text-blue-800/80 break-words">
-                        {item.desc}
-                      </p>
-                      <div className="mt-2 flex gap-2">
-                        <button
-                          type="button"
+                  <div className="surface p-3.5 sm:p-4">
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-base font-bold tabular-nums text-ink-900">
+                            {item.time}
+                          </span>
+                          <span className="font-semibold text-ink-900">{item.title}</span>
+                        </div>
+                        {item.desc && (
+                          <p className="mt-0.5 text-sm text-ink-600">{item.desc}</p>
+                        )}
+                      </div>
+                      <div className="flex gap-1.5 shrink-0">
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           onClick={() => editItem(item.id)}
-                          className="text-[11px] sm:text-xs px-2 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100"
+                          leftIcon={<HiOutlinePencil size={12} />}
                         >
                           Edit
-                        </button>
-                        <button
-                          type="button"
+                        </Button>
+                        <Button
+                          variant="danger-soft"
+                          size="sm"
                           onClick={() => askDelete(item)}
-                          className="text-[11px] sm:text-xs px-2 py-1 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700"
+                          leftIcon={<HiOutlineTrash size={12} />}
                         >
                           Hapus
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   </div>
-                </div>
-              </li>
-            ))
-          )}
-        </ol>
+                </li>
+              );
+            })}
+          </ol>
+        )}
 
-        {/* Footer note */}
-        <div className="mt-5 sm:mt-6 text-[11px] sm:text-xs text-blue-900/70">
-          *Waktu fleksibel ±10 menit. Keep vibes positive, no drama, all fun. ✌️
-        </div>
+        <ConfirmModal
+          open={openConfirm}
+          title="Hapus Rundown"
+          description={`Hapus "${targetRow?.title || ""}" dari daftar?`}
+          confirmText="Ya, hapus"
+          cancelText="Batal"
+          danger
+          onConfirm={doDelete}
+          onClose={() => setOpenConfirm(false)}
+        />
       </div>
-
-      {/* Confirm Modal */}
-      <ConfirmModal
-        open={openConfirm}
-        title="Hapus Rundown"
-        description={`Hapus "${targetRow?.title || ""}" dari daftar?`}
-        confirmText="Ya, hapus"
-        cancelText="Batal"
-        danger
-        onConfirm={doDelete}
-        onClose={() => setOpenConfirm(false)}
-      />
     </>
   );
 }
